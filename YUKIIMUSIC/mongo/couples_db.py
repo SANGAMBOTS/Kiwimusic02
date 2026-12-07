@@ -19,7 +19,7 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
-import YUKIIMUSIC.yuki_guard
+import YUKIIMUSIC.kiwi_guard
 from YUKIIMUSIC.utils.mongo import db
 
 coupledb = db.couple

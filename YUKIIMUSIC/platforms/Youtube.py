@@ -16,15 +16,70 @@ from pyrogram.types import Message
 from py_yt import VideosSearch, Playlist
 import aiohttp
 
-API_URL = os.environ.get("MEOW_API_URL", "https://music.yukiapi.site")
-API_KEY = os.environ.get("MEOW_API_KEY", "YOUR_API_KEY") # 🔑 Get Key: @MeowApiRobot On Telegram 
+YUKI_API_ENV = os.environ.get("YUKI_API", "").strip()
+YUKI_API_URL = os.environ.get("YUKI_API_URL", "").strip() or (
+    YUKI_API_ENV if YUKI_API_ENV.startswith(("http://", "https://")) else "https://music.yukiapi.site"
+)
+YUKI_API_KEY = os.environ.get("YUKI_API_KEY", "").strip() or (
+    YUKI_API_ENV if (YUKI_API_ENV and not YUKI_API_ENV.startswith(("http://", "https://"))) else ""
+)
+
+MEOW_API_URL = os.environ.get("MEOW_API_URL", "").strip()
+MEOW_API_KEY = os.environ.get("MEOW_API_KEY", "").strip()
+
+# Backward-compatible module globals (Yuki API first priority)
+API_URL = YUKI_API_URL
+API_KEY = YUKI_API_KEY or MEOW_API_KEY or "YOUR_API_KEY"
 
 DOWNLOAD_DIR = "downloads"
+
+
+def _get_api_candidates():
+    """Return ordered (url, key) pairs with Yuki API as first priority."""
+    candidates = []
+    if YUKI_API_URL and (YUKI_API_KEY or MEOW_API_KEY):
+        candidates.append((YUKI_API_URL, YUKI_API_KEY or MEOW_API_KEY))
+    if MEOW_API_URL and MEOW_API_KEY:
+        pair = (MEOW_API_URL, MEOW_API_KEY)
+        if pair not in candidates:
+            candidates.append(pair)
+    if not candidates:
+        candidates.append((API_URL, API_KEY))
+    return candidates
 
 
 def time_to_seconds(time):
     stringt = str(time)
     return sum(int(x) * 60 ** i for i, x in enumerate(reversed(stringt.split(":"))))
+
+
+async def _download_via_api(
+    video_id: str,
+    file_path: str,
+    media_type: str,
+    quality: str,
+    timeout_total: int,
+) -> str:
+    for base_url, key in _get_api_candidates():
+        try:
+            async with aiohttp.ClientSession() as session:
+                stream_url = f"{base_url}/stream/{video_id}?key={key}&type={media_type}&quality={quality}"
+                async with session.get(stream_url, timeout=aiohttp.ClientTimeout(total=timeout_total)) as resp:
+                    if resp.status != 200:
+                        continue
+                    with open(file_path, "wb") as f:
+                        async for chunk in resp.content.iter_chunked(131072):
+                            f.write(chunk)
+
+            if os.path.exists(file_path) and os.path.getsize(file_path) > 10000:
+                return file_path
+        except Exception:
+            if os.path.exists(file_path):
+                try:
+                    os.remove(file_path)
+                except Exception:
+                    pass
+    return None
 
 
 async def download_song(link: str) -> str:
@@ -34,30 +89,11 @@ async def download_song(link: str) -> str:
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp3")
-    
+
     if os.path.exists(file_path) and os.path.getsize(file_path) > 10000:
         return file_path
 
-    try:
-        async with aiohttp.ClientSession() as session:
-            stream_url = f"{API_URL}/stream/{video_id}?key={API_KEY}&type=audio&quality=128"
-            async with session.get(stream_url, timeout=aiohttp.ClientTimeout(total=300)) as resp:
-                if resp.status != 200:
-                    return None
-                with open(file_path, "wb") as f:
-                    async for chunk in resp.content.iter_chunked(131072):
-                        f.write(chunk)
-        
-        if os.path.exists(file_path) and os.path.getsize(file_path) > 10000:
-            return file_path
-        return None
-    except Exception:
-        if os.path.exists(file_path):
-            try:
-                os.remove(file_path)
-            except Exception:
-                pass
-        return None
+    return await _download_via_api(video_id, file_path, "audio", "128", 300)
 
 
 async def download_video(link: str) -> str:
@@ -67,30 +103,11 @@ async def download_video(link: str) -> str:
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp4")
-    
+
     if os.path.exists(file_path) and os.path.getsize(file_path) > 10000:
         return file_path
 
-    try:
-        async with aiohttp.ClientSession() as session:
-            stream_url = f"{API_URL}/stream/{video_id}?key={API_KEY}&type=video&quality=480"
-            async with session.get(stream_url, timeout=aiohttp.ClientTimeout(total=600)) as resp:
-                if resp.status != 200:
-                    return None
-                with open(file_path, "wb") as f:
-                    async for chunk in resp.content.iter_chunked(131072):
-                        f.write(chunk)
-        
-        if os.path.exists(file_path) and os.path.getsize(file_path) > 10000:
-            return file_path
-        return None
-    except Exception:
-        if os.path.exists(file_path):
-            try:
-                os.remove(file_path)
-            except Exception:
-                pass
-        return None
+    return await _download_via_api(video_id, file_path, "video", "480", 600)
 
 
 class YouTubeAPI:

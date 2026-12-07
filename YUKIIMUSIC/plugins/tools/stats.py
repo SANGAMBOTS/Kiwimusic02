@@ -19,7 +19,7 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
-import YUKIIMUSIC.yuki_guard
+import YUKIIMUSIC.kiwi_guard
 import platform
 from sys import version as pyver
 

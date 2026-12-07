@@ -19,7 +19,7 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
-import YUKIIMUSIC.yuki_guard
+import YUKIIMUSIC.kiwi_guard
 import math
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from YUKIIMUSIC import app

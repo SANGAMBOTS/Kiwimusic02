@@ -19,7 +19,7 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
-import YUKIIMUSIC.yuki_guard
+import YUKIIMUSIC.kiwi_guard
 from asyncio import get_running_loop, sleep, TimeoutError
 from functools import partial
 from YUKIIMUSIC import app

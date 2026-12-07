@@ -19,7 +19,7 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
-import YUKIIMUSIC.yuki_guard
+import YUKIIMUSIC.kiwi_guard
 from YUKIIMUSIC.core.userbot import assistants
 from YUKIIMUSIC import userbot as us, app
 from pyrogram import filters

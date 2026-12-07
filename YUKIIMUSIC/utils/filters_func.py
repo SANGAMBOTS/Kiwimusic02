@@ -19,7 +19,7 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
-import YUKIIMUSIC.yuki_guard
+import YUKIIMUSIC.kiwi_guard
 from enum import Enum, auto
 from YUKIIMUSIC import app
 from pyrogram.types import InlineKeyboardMarkup, Message

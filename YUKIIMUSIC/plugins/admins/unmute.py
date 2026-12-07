@@ -19,7 +19,7 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
-import YUKIIMUSIC.yuki_guard
+import YUKIIMUSIC.kiwi_guard
 from YUKIIMUSIC import app
 from pyrogram import filters,enums
 from pyrogram.types import ChatPermissions 

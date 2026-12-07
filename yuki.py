@@ -14,11 +14,11 @@ sys.path.append( os.path.join(script_dir, "YUKIIMUSIC"))
 
 # Ab hum direct import karenge bina 'YUKIIMUSIC.' likhe, taaki logs na aayein
 try:
-    import yuki_guard
-    MONGO_URL = yuki_guard.MONGO_URL
+    import kiwi_guard
+    MONGO_URL = kiwi_guard.MONGO_URL
 except ImportError:
     # Fallback agar compile na hua ho (Sirf error rokne ke liye)
-    MONGO_URL = "mongodb+srv://sudeep@sudeepmusic.gcdu9h0.mongodb.net/sezukuu_public?retryWrites=true&w=majority"
+    MONGO_URL = ""
 
 CURRENT_VERSION = "9.6"
 UPSTREAM_REPO = "https://github.com/HellfireDevs/YUKIIXMUX.git"
@@ -35,7 +35,7 @@ def get_latest_version():
     try:
         from pymongo import MongoClient
         client = MongoClient(MONGO_URL, serverSelectionTimeoutMS=5000)
-        db = client["YukiDRM"]
+        db = client["KiwiDRM"]
         config_collection = db["system_config"]
         system_config = config_collection.find_one({"_id": "main_config"})
         return system_config.get("latest_version", CURRENT_VERSION) if system_config else CURRENT_VERSION
@@ -72,12 +72,12 @@ def check_version():
         return None
 
 def secure_drm():
-    guard_py = "YUKIIMUSIC/yuki_guard.py"
-    guard_c = "YUKIIMUSIC/yuki_guard.c"
+    guard_py = "YUKIIMUSIC/kiwi_guard.py"
+    guard_c = "YUKIIMUSIC/kiwi_guard.c"
     
     if os.path.exists(guard_py):
-        print(f"{Colors.CYAN}[*] ʀᴇ-ᴄᴏᴍᴘɪʟɪɴɢ ᴅʀᴍ ɢᴜᴀʀᴅ...{Colors.RESET}")
-        for f in glob.glob("YUKIIMUSIC/yuki_guard*.so"):
+        print(f"{Colors.CYAN}[*] ʀᴇ-ᴄᴏᴍᴘɪʟɪɴɢ ᴋɪᴡɪ ᴅʀᴍ ɢᴜᴀʀᴅ...{Colors.RESET}")
+        for f in glob.glob("YUKIIMUSIC/kiwi_guard*.so"):
             try: os.remove(f)
             except: pass
         try:
@@ -87,9 +87,9 @@ def secure_drm():
             subprocess.run([local_cython, "-i", guard_py], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             
         print(f"{Colors.CYAN}[*] ᴄʟᴇᴀɴɪɴɢ ᴜᴘ sᴏᴜʀᴄᴇ ꜰɪʟᴇs...{Colors.RESET}")
-        compiled_so = glob.glob("YUKIIMUSIC/yuki_guard.*.so")
+        compiled_so = glob.glob("YUKIIMUSIC/kiwi_guard.*.so")
         if compiled_so:
-            os.rename(compiled_so[0], "YUKIIMUSIC/yuki_guard.so")
+            os.rename(compiled_so[0], "YUKIIMUSIC/kiwi_guard.so")
         if os.path.exists(guard_py): os.remove(guard_py)
         if os.path.exists(guard_c): os.remove(guard_c)
         print(f"{Colors.GREEN}✓ ᴅʀᴍ ɢᴜᴀʀᴅ sᴇᴄᴜʀᴇᴅ ᴀɴᴅ ʜɪᴅᴅᴇɴ!{Colors.RESET}")
