@@ -19,9 +19,11 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
+import asyncio
 import YUKIIMUSIC.kiwi_guard
 from pyrogram import Client, errors
 from pyrogram.enums import ChatMemberStatus, ParseMode
+from pyrogram.errors import FloodWait
 
 import config
 
@@ -41,7 +43,16 @@ class YUKII(Client):
         )
 
     async def start(self):
-        await super().start()
+        while True:
+            try:
+                await super().start()
+                break
+            except FloodWait as e:
+                wait_sec = int(getattr(e, "value", 60)) + 5
+                LOGGER(__name__).warning(
+                    f"FloodWait on bot login: waiting {wait_sec} seconds before retrying..."
+                )
+                await asyncio.sleep(wait_sec)
         self.id = self.me.id
         self.name = self.me.first_name + " " + (self.me.last_name or "")
         self.username = self.me.username
