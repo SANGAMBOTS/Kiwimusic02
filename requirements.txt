@@ -68,4 +68,5 @@ groq
 youtube-search
 youtube-search-python
 kurigram>=2.2.25
+six
 git+https://github.com/yt-dlp/yt-dlp
