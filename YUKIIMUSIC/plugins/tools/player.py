@@ -47,7 +47,7 @@ async def get_player_style(chat_id):
         global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
         if global_user and "style" in global_user:
             return global_user["style"]
-    return 1
+    return 2
 
 async def set_player_style(chat_id, style: int):
     await playerdb.update_one({"chat_id": chat_id}, {"$set": {"style": style}}, upsert=True)

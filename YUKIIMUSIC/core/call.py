@@ -81,7 +81,7 @@ async def get_player_style(chat_id):
         global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
         if global_user and "style" in global_user:
             return global_user["style"]
-    return 1
+    return 2
 
 
 # 🔥 MAGIC BUTTON FIXER
