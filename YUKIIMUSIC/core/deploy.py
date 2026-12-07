@@ -46,7 +46,7 @@ async def send_deploy_message():
         # Yahan asli Inline Buttons kaam karenge
         # ==========================================
         deploy_text = f"""
-<blockquote><emoji id='6334789677396002338'>🚀</emoji> **ᴋɪᴡɪ ᴍᴜsɪᴄ ʙᴏᴛ sᴜᴄᴄᴇssғᴜʟʟʏ ᴅᴇᴘʟᴏʏᴇᴅ!**
+<blockquote><emoji id='6334789677396002338'>🚀</emoji> **{getattr(config, "BOT_NAME", "KIWI MUSIC")} sᴜᴄᴄᴇssғᴜʟʟʏ ᴅᴇᴘʟᴏʏᴇᴅ!**
 
 <emoji id='6334672948774831861'>🤖</emoji> **ʙᴏᴛ ɪɴғᴏʀᴍᴀᴛɪᴏɴ:**
 ├ <b>ɴᴀᴍᴇ:</b> {bot_name}

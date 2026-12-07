@@ -41,7 +41,7 @@ START_REACTION = getenv("START_REACTION", "🥰")
 
 START_STICKER = getenv("START_STICKER", "CAACAgUAAxkBAAFGelBp0ipffTacP6bK3ik2BabuZJohkwACoh0AAsI8kFYAARHuC8AH2Jw7BA")
 
-BOT_FANCY_NAME = getenv("BOT_FANCY_NAME", "𝐘ᴜᴋɪ ꭙ ϻᴜsɪᴄ")
+BOT_FANCY_NAME = getenv("BOT_FANCY_NAME", BOT_NAME)
 
 
 WEBSITE_URL = getenv("WEBSITE_URL", "https://nex0-1.vercel.app")
