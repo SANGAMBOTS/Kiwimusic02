@@ -28,7 +28,7 @@ from YUKIIMUSIC import app
 
 #--------------------------
 
-MUST_JOIN = "II_DevDynasty_II"
+MUST_JOIN = "SANGAMBOTS"
 #------------------------
 @app.on_message(filters.incoming & filters.private, group=-1)
 async def must_join_channel(app: Client, msg: Message):

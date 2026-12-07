@@ -20,6 +20,7 @@ YUKI_API_ENV = os.environ.get("YUKI_API", "").strip()
 YUKI_API_URL = os.environ.get("YUKI_API_URL", "").strip() or (
     YUKI_API_ENV if YUKI_API_ENV.startswith(("http://", "https://")) else "https://music.yukiapi.site"
 )
+YUKI_BACKUP_API_URL = os.environ.get("YUKI_BACKUP_API_URL", "https://play.yukiapi.site").strip()
 YUKI_API_KEY = os.environ.get("YUKI_API_KEY", "").strip() or (
     YUKI_API_ENV if (YUKI_API_ENV and not YUKI_API_ENV.startswith(("http://", "https://"))) else ""
 )
@@ -35,10 +36,15 @@ DOWNLOAD_DIR = "downloads"
 
 
 def _get_api_candidates():
-    """Return ordered (url, key) pairs with Yuki API as first priority."""
+    """Return ordered (url, key) pairs with Yuki Primary & Backup first."""
     candidates = []
-    if YUKI_API_URL and (YUKI_API_KEY or MEOW_API_KEY):
-        candidates.append((YUKI_API_URL, YUKI_API_KEY or MEOW_API_KEY))
+    active_yuki_key = YUKI_API_KEY or MEOW_API_KEY
+    if YUKI_API_URL and active_yuki_key:
+        candidates.append((YUKI_API_URL, active_yuki_key))
+    if YUKI_BACKUP_API_URL and active_yuki_key:
+        pair = (YUKI_BACKUP_API_URL, active_yuki_key)
+        if pair not in candidates:
+            candidates.append(pair)
     if MEOW_API_URL and MEOW_API_KEY:
         pair = (MEOW_API_URL, MEOW_API_KEY)
         if pair not in candidates:
@@ -46,6 +52,58 @@ def _get_api_candidates():
     if not candidates:
         candidates.append((API_URL, API_KEY))
     return candidates
+
+
+def _format_duration_str(seconds) -> str:
+    if not seconds:
+        return "0:00"
+    seconds = int(seconds)
+    mins, secs = divmod(seconds, 60)
+    hours, mins = divmod(mins, 60)
+    if hours:
+        return f"{hours}:{mins:02d}:{secs:02d}"
+    return f"{mins}:{secs:02d}"
+
+
+def _ytdlp_search_sync(query: str, limit: int = 1):
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "extract_flat": True,
+        "skip_download": True,
+    }
+    search_target = query if query.startswith(("http://", "https://")) else f"ytsearch{limit}:{query}"
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(search_target, download=False)
+    entries = info.get("entries") if isinstance(info, dict) and "entries" in info else [info]
+    results = []
+    for entry in entries or []:
+        if not entry:
+            continue
+        vid = entry.get("id") or ""
+        duration_sec = entry.get("duration") or 0
+        thumb = entry.get("thumbnail") or (f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else "")
+        results.append(
+            {
+                "title": entry.get("title") or "Unknown Title",
+                "duration": entry.get("duration_string") or _format_duration_str(duration_sec),
+                "id": vid,
+                "link": entry.get("webpage_url") or entry.get("url") or f"https://www.youtube.com/watch?v={vid}",
+                "thumbnails": [{"url": thumb}],
+            }
+        )
+    return results
+
+
+async def _search_youtube(query: str, limit: int = 1):
+    try:
+        results = VideosSearch(query, limit=limit)
+        data = (await results.next()).get("result") or []
+        if data:
+            return data
+    except Exception:
+        pass
+    return await asyncio.to_thread(_ytdlp_search_sync, query, limit)
 
 
 def time_to_seconds(time):
@@ -144,22 +202,21 @@ class YouTubeAPI:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
-        results = VideosSearch(link, limit=1)
-        for result in (await results.next())["result"]:
+        for result in await _search_youtube(link, limit=1):
             title = result["title"]
             duration_min = result["duration"]
             thumbnail = result["thumbnails"][0]["url"].split("?")[0]
             vidid = result["id"]
             duration_sec = int(time_to_seconds(duration_min)) if duration_min else 0
-        return title, duration_min, duration_sec, thumbnail, vidid
+            return title, duration_min, duration_sec, thumbnail, vidid
+        raise ValueError("No results found")
 
     async def title(self, link: str, videoid: Union[bool, str] = None):
         if videoid:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
-        results = VideosSearch(link, limit=1)
-        for result in (await results.next())["result"]:
+        for result in await _search_youtube(link, limit=1):
             return result["title"]
 
     async def duration(self, link: str, videoid: Union[bool, str] = None):
@@ -167,8 +224,7 @@ class YouTubeAPI:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
-        results = VideosSearch(link, limit=1)
-        for result in (await results.next())["result"]:
+        for result in await _search_youtube(link, limit=1):
             return result["duration"]
 
     async def thumbnail(self, link: str, videoid: Union[bool, str] = None):
@@ -176,8 +232,7 @@ class YouTubeAPI:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
-        results = VideosSearch(link, limit=1)
-        for result in (await results.next())["result"]:
+        for result in await _search_youtube(link, limit=1):
             return result["thumbnails"][0]["url"].split("?")[0]
 
     async def video(self, link: str, videoid: Union[bool, str] = None):
@@ -218,21 +273,21 @@ class YouTubeAPI:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
-        results = VideosSearch(link, limit=1)
-        for result in (await results.next())["result"]:
+        for result in await _search_youtube(link, limit=1):
             title = result["title"]
             duration_min = result["duration"]
             vidid = result["id"]
             yturl = result["link"]
             thumbnail = result["thumbnails"][0]["url"].split("?")[0]
-        track_details = {
-            "title": title,
-            "link": yturl,
-            "vidid": vidid,
-            "duration_min": duration_min,
-            "thumb": thumbnail,
-        }
-        return track_details, vidid
+            track_details = {
+                "title": title,
+                "link": yturl,
+                "vidid": vidid,
+                "duration_min": duration_min,
+                "thumb": thumbnail,
+            }
+            return track_details, vidid
+        raise ValueError("No track found")
 
     async def formats(self, link: str, videoid: Union[bool, str] = None):
         if videoid:
@@ -266,8 +321,7 @@ class YouTubeAPI:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
-        a = VideosSearch(link, limit=10)
-        result = (await a.next()).get("result")
+        result = await _search_youtube(link, limit=10)
         title = result[query_type]["title"]
         duration_min = result[query_type]["duration"]
         vidid = result[query_type]["id"]
