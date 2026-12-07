@@ -103,30 +103,106 @@ def generate_system_message(raw_prompt):
 # ─────────────────────────────
 # GROQ API FUNCTION
 # ─────────────────────────────
+GROQ_MODELS = [
+    os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip() or "llama-3.1-8b-instant",
+    "llama-3.3-70b-versatile",
+]
+
+
 async def get_groq_response(messages_list, api_key):
-    if not api_key:
-        return "Sudeep boss ne abhi tak meri API key set nahi ki hai! 😅"
-        
+    effective_key = os.getenv("GROQ_API_KEY", "").strip() or api_key or getattr(config, "GROQ_API_KEY", "")
+    if not effective_key:
+        return "Boss ne abhi tak GROQ_API_KEY set nahi ki hai! 😅"
+
     url = "https://api.groq.com/openai/v1/chat/completions"
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    payload = {
-        "model": "llama-3.3-70b-versatile",
-        "messages": messages_list,
-        "temperature": 0.8,
-        "max_tokens": 512
-    }
-    
+    headers = {"Authorization": f"Bearer {effective_key}", "Content-Type": "application/json"}
+
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.post(url, headers=headers, json=payload) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    return data['choices'][0]['message']['content'].strip()
-                else:
-                    return "Ugh, mera network thoda slow chal raha hai. Thodi der baad msg karna!"
+            for model_name in dict.fromkeys(GROQ_MODELS):
+                payload = {
+                    "model": model_name,
+                    "messages": messages_list,
+                    "temperature": 0.75,
+                    "max_tokens": 512,
+                }
+                async with session.post(url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        return data["choices"][0]["message"]["content"].strip()
+                    err_txt = await resp.text()
+                    print(f"Groq Model {model_name} Error ({resp.status}): {err_txt[:200]}")
+        return "Ugh, mera network thoda slow chal raha hai. Thodi der baad msg karna!"
     except Exception as e:
         print(f"Groq Request Error: {e}")
         return "Oops! Kuch gadbad ho gayi yaar."
+
+
+# ─────────────────────────────
+# /chatbot ON / OFF TOGGLE
+# ─────────────────────────────
+async def is_chatbot_enabled(chat_id: int) -> bool:
+    doc = await yuki_db.find_one({"_id": "chatbot_toggle"}) or {}
+    if not doc.get("global_enabled", True):
+        return False
+    disabled_chats = doc.get("disabled_chats", [])
+    return chat_id not in disabled_chats
+
+
+@app.on_message(filters.command(["chatbot"], prefixes=["/", ".", "!"]))
+async def toggle_chatbot_cmd(client, message: Message):
+    user_id = message.from_user.id if message.from_user else 0
+    is_owner = user_id == config.OWNER_ID
+    is_group = message.chat.type.name in ("GROUP", "SUPERGROUP")
+
+    if is_group and not is_owner:
+        try:
+            member = await client.get_chat_member(message.chat.id, user_id)
+            if member.status.name not in ("ADMINISTRATOR", "OWNER"):
+                return await message.reply("❌ Sirf Group Admins ya Bot Owner `/chatbot on/off` use kar sakte hain.")
+        except Exception:
+            return await message.reply("❌ Permission check failed.")
+    elif not is_group and not is_owner:
+        return await message.reply("❌ DM mein `/chatbot on/off` sirf Bot Owner use kar sakta hai.")
+
+    parts = message.text.split(maxsplit=1)
+    arg = parts[1].strip().lower() if len(parts) > 1 else ""
+
+    doc = await yuki_db.find_one({"_id": "chatbot_toggle"}) or {"_id": "chatbot_toggle", "global_enabled": True, "disabled_chats": []}
+    disabled_chats = list(doc.get("disabled_chats", []))
+
+    if arg not in ("on", "off"):
+        status = "ON ✅" if await is_chatbot_enabled(message.chat.id) else "OFF ❌"
+        return await message.reply(f"**Chatbot Status:** {status}\n**Usage:** `/chatbot on` ya `/chatbot off`")
+
+    if is_group:
+        if arg == "on":
+            if message.chat.id in disabled_chats:
+                disabled_chats.remove(message.chat.id)
+            await yuki_db.update_one(
+                {"_id": "chatbot_toggle"},
+                {"$set": {"disabled_chats": disabled_chats}},
+                upsert=True,
+            )
+            return await message.reply("✅ **Chatbot is chat mein ON kar diya gaya hai!**")
+        else:
+            if message.chat.id not in disabled_chats:
+                disabled_chats.append(message.chat.id)
+            await yuki_db.update_one(
+                {"_id": "chatbot_toggle"},
+                {"$set": {"disabled_chats": disabled_chats}},
+                upsert=True,
+            )
+            return await message.reply("❌ **Chatbot is chat mein OFF kar diya gaya hai!**")
+    else:
+        enabled = arg == "on"
+        await yuki_db.update_one(
+            {"_id": "chatbot_toggle"},
+            {"$set": {"global_enabled": enabled}},
+            upsert=True,
+        )
+        state_txt = "ON ✅" if enabled else "OFF ❌"
+        return await message.reply(f"**Global Chatbot {state_txt} kar diya gaya hai!**")
 
 # ─────────────────────────────
 # STICKER PACK BULK ADD (OWNER)
@@ -317,6 +393,9 @@ async def yuki_main_chat(client, message: Message):
     
     # Trigger logic: Always in DM OR (Mentioned/Replied/Yuki in group)
     if not (is_dm or is_mentioned or is_reply_to_bot):
+        return
+
+    if not await is_chatbot_enabled(message.chat.id):
         return
 
     await client.send_chat_action(message.chat.id, ChatAction.TYPING)
