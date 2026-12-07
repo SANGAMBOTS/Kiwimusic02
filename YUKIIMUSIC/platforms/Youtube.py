@@ -92,6 +92,32 @@ _SEARCH_CACHE_TTL = 300.0
 _SEARCH_CACHE_MAX = 250
 
 
+async def _oembed_metadata(url: str):
+    """Fetch basic YouTube metadata via oEmbed (works on datacenter IPs without cookies)."""
+    if not url.startswith(("http://", "https://")):
+        return []
+    try:
+        session = get_http_session()
+        oembed_url = f"https://www.youtube.com/oembed?url={url}&format=json"
+        async with session.get(oembed_url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            if resp.status != 200:
+                return []
+            info = await resp.json()
+            vid = url.split("v=")[-1].split("&")[0] if "v=" in url else url.rstrip("/").split("/")[-1]
+            return [
+                {
+                    "title": info.get("title") or "Unknown Title",
+                    "duration": "0:00",
+                    "id": vid,
+                    "link": url,
+                    "channel": {"name": info.get("author_name") or "Unknown Artist"},
+                    "thumbnails": [{"url": info.get("thumbnail_url") or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"}],
+                }
+            ]
+    except Exception:
+        return []
+
+
 async def _search_youtube(query: str, limit: int = 1):
     cache_key = (query, limit)
     now = time.monotonic()
@@ -106,7 +132,12 @@ async def _search_youtube(query: str, limit: int = 1):
     except Exception:
         pass
     if not data:
-        data = await asyncio.to_thread(_ytdlp_search_sync, query, limit)
+        try:
+            data = await asyncio.to_thread(_ytdlp_search_sync, query, limit)
+        except Exception:
+            data = []
+    if not data:
+        data = await _oembed_metadata(query)
 
     if data:
         if len(_SEARCH_CACHE) >= _SEARCH_CACHE_MAX:
