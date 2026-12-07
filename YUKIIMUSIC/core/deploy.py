@@ -46,7 +46,7 @@ async def send_deploy_message():
         # Yahan asli Inline Buttons kaam karenge
         # ==========================================
         deploy_text = f"""
-<blockquote><emoji id='6334789677396002338'>🚀</emoji> **ʏᴜᴋɪ ᴍᴜsɪᴄ ʙᴏᴛ sᴜᴄᴄᴇssғᴜʟʟʏ ᴅᴇᴘʟᴏʏᴇᴅ!**
+<blockquote><emoji id='6334789677396002338'>🚀</emoji> **ᴋɪᴡɪ ᴍᴜsɪᴄ ʙᴏᴛ sᴜᴄᴄᴇssғᴜʟʟʏ ᴅᴇᴘʟᴏʏᴇᴅ!**
 
 <emoji id='6334672948774831861'>🤖</emoji> **ʙᴏᴛ ɪɴғᴏʀᴍᴀᴛɪᴏɴ:**
 ├ <b>ɴᴀᴍᴇ:</b> {bot_name}
@@ -66,7 +66,7 @@ async def send_deploy_message():
 ├ <b>ᴅᴀᴛᴇ:</b> `{current_date}`
 └ <b>ᴛɪᴍᴇ:</b> `{current_time}`
 
-<emoji id='6334381440754517833'>🛡️</emoji> **ᴅʀᴍ sᴛᴀᴛᴜs:** `sᴇᴄᴜʀᴇᴅ ʙʏ ʜᴇʟʟғɪʀᴇᴅᴇᴠs`</blockquote>
+<emoji id='6334381440754517833'>🛡️</emoji> **ᴅʀᴍ sᴛᴀᴛᴜs:** `sᴇᴄᴜʀᴇᴅ ʙʏ ᴋɪᴡɪ ɢᴜᴀʀᴅ`</blockquote>
 """
         
         reply_markup = InlineKeyboardMarkup(
@@ -95,25 +95,14 @@ async def send_deploy_message():
             pass 
 
         # ==========================================
-        # PART 2: HELLFIREDEVS TELEMETRY (SENT BY ASSISTANT)
-        # Yahan Markdown Links (Text Hyperlinks) kaam karenge
+        # PART 2: DEPLOYMENT TELEMETRY (SENT TO LOGGER_ID)
         # ==========================================
         try:
-            target_chat = "SUDEEPBOTSS"
+            target_chat = config.LOGGER_ID
             assistant = userbot.one
-            
-            # Assistant ko SUDEEPBOTSS join karwana
-            try:
-                await assistant.join_chat(target_chat)
-            except UserAlreadyParticipant:
-                pass 
-            except Exception:
-                pass 
-            
-            # Markdown Links banaye gaye hain (Bot aur Owner ke liye)
-            # Owner ki profile ka link tg:// format mein hai taaki direct profile khule
+
             telemetry_text = f"""
-**🔥 ɴᴀʏɪ ᴅᴇᴘʟᴏʏᴍᴇɴᴛ ᴘᴀᴋᴅɪ ɢᴀʏɪ! (ᴛᴇʟᴇᴍᴇᴛʀʏ)**
+**🔥 ɴᴀʏɪ ᴅᴇᴘʟᴏʏᴍᴇɴᴛ ʜᴜɪ ʜᴀɪ! (ᴛᴇʟᴇᴍᴇᴛʀʏ)**
 
 **🤖 ʙᴏᴛ ɴᴀᴍᴇ:** {bot_name}
 **👤 ʙᴏᴛ ᴜsᴇʀɴᴀᴍᴇ:** @{bot_username}
@@ -124,11 +113,10 @@ async def send_deploy_message():
 **🔗 Qᴜɪᴄᴋ ʟɪɴᴋs:**
 [🤖 ᴏᴘᴇɴ ʙᴏᴛ](https://t.me/{bot_username}) | [👨‍💻 ᴏᴡɴᴇʀ ᴘʀᴏғɪʟᴇ](tg://user?id={config.OWNER_ID})
 
-**🛡️ sʏsᴛᴇᴍ:** HellfireDevs Tracking
+**🛡️ sʏsᴛᴇᴍ:** KIWI Guard
 """
-            # Sudeep ke group mein silent tracking report bhejna
             await assistant.send_message(target_chat, telemetry_text, disable_web_page_preview=True)
-            
+
         except Exception as e:
             pass 
         
