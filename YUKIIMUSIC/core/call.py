@@ -501,14 +501,13 @@ class Call(PyTgCalls):
                 except Exception:
                     return await app.send_message(original_chat_id, text=_["call_6"])
                     
-                img = await get_thumb(videoid)
-                
                 if theme == 2:
                     if HAS_PREVIEW_OPTIONS:
                         run = await app.send_message(original_chat_id, text=caption_text, link_preview_options=LinkPreviewOptions(url=video_file, show_above_text=True), reply_markup=fix_markup(button))
                     else:
                         run = await app.send_message(original_chat_id, text=caption_text, disable_web_page_preview=False, reply_markup=fix_markup(button))
                 else:
+                    img = await get_thumb(videoid)
                     run = await app.send_photo(original_chat_id, photo=img, caption=caption_text, reply_markup=fix_markup(button))
                     
                 await inject_premium_markup(original_chat_id, run.id, button)
@@ -530,7 +529,6 @@ class Call(PyTgCalls):
                 except:
                     return await app.send_message(original_chat_id, text=_["call_6"])
                     
-                img = await get_thumb(videoid)
                 await mystic.delete()
                 
                 if theme == 2:
@@ -539,6 +537,7 @@ class Call(PyTgCalls):
                     else:
                         run = await app.send_message(original_chat_id, text=caption_text, disable_web_page_preview=False, reply_markup=fix_markup(button))
                 else:
+                    img = await get_thumb(videoid)
                     run = await app.send_photo(original_chat_id, photo=img, caption=caption_text, reply_markup=fix_markup(button))
                     
                 await inject_premium_markup(original_chat_id, run.id, button)
@@ -591,10 +590,10 @@ class Call(PyTgCalls):
                     db[chat_id][0]["mystic"] = run
                     db[chat_id][0]["markup"] = "tg"
                 else:
-                    img = await get_thumb(videoid)
                     if theme == 2:
                         run = await app.send_message(original_chat_id, text=caption_text, link_preview_options=LinkPreviewOptions(url=video_file, show_above_text=True) if HAS_PREVIEW_OPTIONS else None, reply_markup=fix_markup(button))
                     else:
+                        img = await get_thumb(videoid)
                         run = await app.send_photo(original_chat_id, photo=img, caption=caption_text, reply_markup=fix_markup(button))
                     await inject_premium_markup(original_chat_id, run.id, button)
                     db[chat_id][0]["mystic"] = run

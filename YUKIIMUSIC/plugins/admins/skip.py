@@ -336,14 +336,13 @@ async def skip(cli, message: Message, _, chat_id):
         except:
             return await message.reply_text(_["call_6"])
             
-        img = await get_thumb(videoid)
-        
         if theme == 2:
             if HAS_PREVIEW_OPTIONS:
                 run = await message.reply_text(caption_text, link_preview_options=LinkPreviewOptions(url=video_file, show_above_text=True), reply_markup=fix_markup(button))
             else:
                 run = await message.reply_text(caption_text, disable_web_page_preview=False, reply_markup=fix_markup(button))
         else:
+            img = await get_thumb(videoid)
             run = await message.reply_photo(photo=img, caption=caption_text, reply_markup=fix_markup(button))
             
         await inject_premium_markup(chat_id, run.id, button)
@@ -365,7 +364,6 @@ async def skip(cli, message: Message, _, chat_id):
         except:
             return await mystic.edit_text(_["call_6"])
             
-        img = await get_thumb(videoid)
         await mystic.delete()
         
         if theme == 2:
@@ -374,6 +372,7 @@ async def skip(cli, message: Message, _, chat_id):
             else:
                 run = await message.reply_text(caption_text, disable_web_page_preview=False, reply_markup=fix_markup(button))
         else:
+            img = await get_thumb(videoid)
             run = await message.reply_photo(photo=img, caption=caption_text, reply_markup=fix_markup(button))
             
         await inject_premium_markup(chat_id, run.id, button)
@@ -422,10 +421,10 @@ async def skip(cli, message: Message, _, chat_id):
             else:
                 run = await message.reply_photo(photo=config.SOUNCLOUD_IMG_URL if str(streamtype) == "audio" else config.TELEGRAM_VIDEO_URL, caption=caption_text, reply_markup=fix_markup(button))
         else:
-            img = await get_thumb(videoid)
             if theme == 2:
                 run = await message.reply_text(caption_text, link_preview_options=LinkPreviewOptions(url=video_file, show_above_text=True) if HAS_PREVIEW_OPTIONS else None, reply_markup=fix_markup(button))
             else:
+                img = await get_thumb(videoid)
                 run = await message.reply_photo(photo=img, caption=caption_text, reply_markup=fix_markup(button))
                 
         await inject_premium_markup(chat_id, run.id, button)

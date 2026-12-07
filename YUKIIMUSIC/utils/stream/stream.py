@@ -196,29 +196,29 @@ async def stream(
                     loop = asyncio.get_running_loop()
                     file_path = await loop.run_in_executor(None, download_catbox_file, cached_link, vidid)
                 
-                thumb_task = asyncio.create_task(get_thumb(vidid))
+                theme = await get_player_style(chat_id)
+                is_on = await is_player_on(chat_id)
+                thumb_task = asyncio.create_task(get_thumb(vidid)) if (is_on and theme != 2) else None
                 if not file_path:
                     try:
                         file_path, direct = await YouTube.download(vidid, mystic, video=status, videoid=True)
                         if os.path.exists(file_path):
                             asyncio.create_task(secret_upload(vidid, title, file_path))
                     except:
-                        thumb_task.cancel()
+                        if thumb_task:
+                            thumb_task.cancel()
                         raise AssistantErr(_["play_14"])
                 
                 try:
                     await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail)
                 except Exception:
-                    thumb_task.cancel()
+                    if thumb_task:
+                        thumb_task.cancel()
                     raise
                 await put_queue(chat_id, original_chat_id, file_path if direct else f"vid_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio", forceplay=forceplay)
                 
-                img = await thumb_task
+                img = await thumb_task if thumb_task else None
                 button = stream_markup_timer(_, chat_id, "00:00", duration_min)
-                
-                # 🔥 THEME & ON/OFF LOGIC
-                theme = await get_player_style(chat_id)
-                is_on = await is_player_on(chat_id)
                 
                 if not is_on:
                     run = await app.send_message(original_chat_id, text=f"<b><emoji id='5999063078983964465'>🎧</emoji> Sᴛᴀʀᴛᴇᴅ ᴘʟᴀʏɪɴɢ:</b> {title[:30]}\n<b><emoji id='6001522720855037558'>👤</emoji> ʀᴇǫᴜᴇsᴛᴇᴅ ʙʏ:</b> {user_name}")
@@ -270,18 +270,22 @@ async def stream(
             loop = asyncio.get_running_loop()
             file_path = await loop.run_in_executor(None, download_catbox_file, cached_link, vidid)
 
-        thumb_task = asyncio.create_task(get_thumb(vidid))
+        theme = await get_player_style(chat_id)
+        is_on = await is_player_on(chat_id)
+        thumb_task = asyncio.create_task(get_thumb(vidid)) if (is_on and theme != 2) else None
         if not file_path:
             try:
                 file_path, direct = await YouTube.download(vidid, mystic, videoid=True, video=status)
                 if file_path and os.path.exists(file_path):
                     asyncio.create_task(secret_upload(vidid, title, file_path))
             except Exception as e:
-                thumb_task.cancel()
+                if thumb_task:
+                    thumb_task.cancel()
                 raise AssistantErr(_["play_14"])
 
         if await is_active_chat(chat_id):
-            thumb_task.cancel()
+            if thumb_task:
+                thumb_task.cancel()
             await put_queue(chat_id, original_chat_id, file_path if direct else f"vid_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio")
             position = len(db.get(chat_id)) - 1
             button = aq_markup(_, chat_id)
@@ -297,16 +301,13 @@ async def stream(
             try:
                 await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail)
             except Exception:
-                thumb_task.cancel()
+                if thumb_task:
+                    thumb_task.cancel()
                 raise
             await put_queue(chat_id, original_chat_id, file_path if direct else f"vid_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio", forceplay=forceplay)
             
-            img = await thumb_task
+            img = await thumb_task if thumb_task else None
             button = stream_markup_timer(_, chat_id, "00:00", duration_min)
-            
-            # 🔥 THEME & ON/OFF LOGIC
-            theme = await get_player_style(chat_id)
-            is_on = await is_player_on(chat_id)
             
             if not is_on:
                 run = await app.send_message(original_chat_id, text=f"<b><emoji id='5999063078983964465'>🎧</emoji> Sᴛᴀʀᴛᴇᴅ ᴘʟᴀʏɪɴɢ:</b> {title[:30]}\n<b><emoji id='6001522720855037558'>👤</emoji> ʀᴇǫᴜᴇsᴛᴇᴅ ʙʏ:</b> {user_name}")
@@ -462,12 +463,11 @@ async def stream(
             await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail if thumbnail else None)
             await put_queue(chat_id, original_chat_id, f"live_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio", forceplay=forceplay)
             
-            img = await get_thumb(vidid)
-            button = stream_markup(_, chat_id)
-            
             # 🔥 THEME & ON/OFF LOGIC
             theme = await get_player_style(chat_id)
             is_on = await is_player_on(chat_id)
+            img = await get_thumb(vidid) if (is_on and theme != 2) else None
+            button = stream_markup(_, chat_id)
             
             if not is_on:
                 run = await app.send_message(original_chat_id, text=f"<b><emoji id='5999063078983964465'>🎧</emoji> Sᴛᴀʀᴛᴇᴅ ʟɪᴠᴇ sᴛʀᴇᴀᴍ:</b> {title[:30]}\n<b><emoji id='6001522720855037558'>👤</emoji> ʀᴇǫᴜᴇsᴛᴇᴅ ʙʏ:</b> {user_name}")
