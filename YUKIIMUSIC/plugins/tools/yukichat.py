@@ -110,7 +110,7 @@ GROQ_MODELS = [
 
 
 async def get_groq_response(messages_list, api_key):
-    effective_key = os.getenv("GROQ_API_KEY", "").strip() or api_key or getattr(config, "GROQ_API_KEY", "")
+    effective_key = (api_key or "").strip() or os.getenv("GROQ_API_KEY", "").strip() or getattr(config, "GROQ_API_KEY", "")
     if not effective_key:
         return "Boss ne abhi tak GROQ_API_KEY set nahi ki hai! 😅"
 
@@ -229,7 +229,8 @@ async def set_sticker_pack(client, message: Message):
 @app.on_message(filters.command(["yukipanel", "panelyuki"], prefixes=["/", ".", "!"]) & filters.user(config.OWNER_ID))
 async def yuki_panel_command(client, message: Message):
     settings = await get_yuki_settings()
-    key_status = "✅ Set" if settings.get("api_key") else "❌ Not Set"
+    active_key = (settings.get("api_key") or "").strip() or os.getenv("GROQ_API_KEY", "").strip() or getattr(config, "GROQ_API_KEY", "")
+    key_status = "✅ Set" if active_key else "❌ Not Set"
     stk_count = len(settings.get("stickers", []))
     gif_count = len(settings.get("gifs", []))
     emoji_count = len(settings.get("custom_emojis", []))
