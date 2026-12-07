@@ -24,6 +24,7 @@ import asyncio
 try:
     import uvloop
     uvloop.install()
+    asyncio.set_event_loop(asyncio.new_event_loop())
 except ImportError:
     pass
 import importlib
