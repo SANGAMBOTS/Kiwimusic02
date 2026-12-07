@@ -111,11 +111,12 @@ def private_panel(_):
             ),
         ],
         [
-            # NEW: Website Button (Normal Color, Full Width) - Bada Wala
+            # NEW: Website Button (Blue/Primary, Full Width)
             api_btn(
-                text="˹ 𝚼єʙsιᴛє ˼", 
-                url=config.WEBSITE_URL, # 🔥 Yahan config se uthayega
-                custom_emoji_id="5262770659267735289" 
+                text="˹ 𝚼єʙsιᴛє ˼",
+                url=getattr(config, "WEBSITE_URL", None) or f"https://t.me/{app.username}",
+                style="primary",
+                custom_emoji_id="5262770659267735289",
             ),
         ],
         [
