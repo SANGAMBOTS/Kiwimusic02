@@ -177,14 +177,18 @@ async def get_thumb(videoid: str) -> str:
 
     try:
         url = f"https://www.youtube.com/watch?v={videoid}"
-        results = VideosSearch(url, limit=1)
-        result = (await results.next())["result"][0]
+        from YUKIIMUSIC.platforms.Youtube import _search_youtube
+
+        results = await _search_youtube(url, limit=1)
+        result = results[0] if results else {}
         title = clean_text(result.get("title", "Unknown Title"), limit=25)
-        artist = clean_text(result.get("channel", {}).get("name", "Unknown Artist"), limit=28)
-        
+        ch_info = result.get("channel") or {}
+        artist_raw = ch_info.get("name") if isinstance(ch_info, dict) else None
+        artist = clean_text(artist_raw or "Unknown Artist", limit=28)
+
         # 🚨 HACKER SHIELD: YouTube ki original photo ko bypass karke hamesha apni safe image laga dega!
-        thumbnail_url = YOUTUBE_IMG_URL 
-        
+        thumbnail_url = YOUTUBE_IMG_URL
+
     except Exception as e:
         LOGGER(__name__).error("YouTube metadata fetch error for video %s: %s", videoid, e)
         title, artist = "Unknown Title", "Unknown Artist"

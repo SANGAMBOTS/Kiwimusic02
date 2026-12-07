@@ -97,12 +97,41 @@ async def settings_back_markup(client, CallbackQuery: CallbackQuery, _):
         pass
     if CallbackQuery.message.chat.type == ChatType.PRIVATE:
         await app.resolve_peer(OWNER_ID)
-        OWNER = OWNER_ID
         buttons = private_panel(_)
-        return await CallbackQuery.edit_message_text(
-            _["start_2"].format(CallbackQuery.from_user.mention, app.mention),
-            reply_markup=InlineKeyboardMarkup(buttons),
-        )
+        try:
+            import config
+            from YUKIIMUSIC.utils import bot_sys_stats
+            from YUKIIMUSIC.utils.database import get_served_chats, get_served_users
+            from YUKIIMUSIC.plugins.bot.start import fix_markup, inject_premium_markup
+
+            served_chats = len(await get_served_chats())
+            served_users = len(await get_served_users())
+            UP, CPU, RAM, DISK = await bot_sys_stats()
+            owner_uname = getattr(config, "OWNER_USERNAME", "itachiplub02")
+            owner_name = getattr(config, "OWNER_NAME", "Owner")
+            start_text = _["start_2"].format(
+                CallbackQuery.from_user.mention,
+                app.mention,
+                UP,
+                DISK,
+                CPU,
+                RAM,
+                served_users,
+                served_chats,
+                owner_uname,
+                owner_name,
+            )
+            actual_markup = fix_markup(buttons) if isinstance(buttons, list) else buttons
+            try:
+                await CallbackQuery.edit_message_caption(caption=start_text, reply_markup=actual_markup)
+            except Exception:
+                await CallbackQuery.edit_message_text(start_text, reply_markup=actual_markup)
+            await inject_premium_markup(CallbackQuery.message.chat.id, CallbackQuery.message.id, buttons)
+            return
+        except Exception:
+            return await CallbackQuery.edit_message_reply_markup(
+                reply_markup=InlineKeyboardMarkup(buttons)
+            )
     else:
         buttons = setting_markup(_)
         return await CallbackQuery.edit_message_reply_markup(

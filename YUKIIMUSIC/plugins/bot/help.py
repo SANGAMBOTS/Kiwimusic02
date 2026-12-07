@@ -146,17 +146,38 @@ async def mb_plugin_button(client, CallbackQuery):
 @app.on_callback_query(filters.regex("yuki_back") & ~BANNED_USERS)
 async def back_to_start(client, CallbackQuery):
     try:
+        import config
+        from YUKIIMUSIC.utils import bot_sys_stats
+        from YUKIIMUSIC.utils.database import get_served_chats, get_served_users
+        from YUKIIMUSIC.plugins.bot.start import fix_markup, inject_premium_markup
+
         language = await get_lang(CallbackQuery.message.chat.id)
         _ = get_string(language)
         keyboard = private_panel(_)
-        
-        # 
-        start_text = _["start_2"].format(CallbackQuery.from_user.mention, app.mention)
-        
-        await CallbackQuery.edit_message_text(
-            text=start_text,
-            reply_markup=InlineKeyboardMarkup(keyboard)
+        served_chats = len(await get_served_chats())
+        served_users = len(await get_served_users())
+        UP, CPU, RAM, DISK = await bot_sys_stats()
+        owner_uname = getattr(config, "OWNER_USERNAME", "itachiplub02")
+        owner_name = getattr(config, "OWNER_NAME", "Owner")
+
+        start_text = _["start_2"].format(
+            CallbackQuery.from_user.mention,
+            app.mention,
+            UP,
+            DISK,
+            CPU,
+            RAM,
+            served_users,
+            served_chats,
+            owner_uname,
+            owner_name,
         )
+        actual_markup = fix_markup(keyboard) if isinstance(keyboard, list) else keyboard
+        try:
+            await CallbackQuery.edit_message_caption(caption=start_text, reply_markup=actual_markup)
+        except Exception:
+            await CallbackQuery.edit_message_text(text=start_text, reply_markup=actual_markup)
+        await inject_premium_markup(CallbackQuery.message.chat.id, CallbackQuery.message.id, keyboard)
     except Exception as e:
         print(f"Back button error: {e}")
         
