@@ -19,6 +19,8 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
+import ast
+import operator
 import YUKIIMUSIC.kiwi_guard
 import aiohttp
 import re
@@ -66,6 +68,42 @@ async def brah3(client, message: Message):
 # ==========================================
 #           🔥 MATH COMMAND 🔥
 # ==========================================
+_SAFE_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+}
+
+
+def _safe_eval_node(node):
+    if isinstance(node, ast.Expression):
+        return _safe_eval_node(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_OPS:
+        left = _safe_eval_node(node.left)
+        right = _safe_eval_node(node.right)
+        if isinstance(node.op, ast.Pow) and abs(right) > 1000:
+            raise ValueError("Exponent too large")
+        return _SAFE_OPS[type(node.op)](left, right)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_OPS:
+        return _SAFE_OPS[type(node.op)](_safe_eval_node(node.operand))
+    raise ValueError("Unsupported expression")
+
+
+def _safe_math_eval(expr: str):
+    if len(expr) > 200:
+        raise ValueError("Expression too long")
+    tree = ast.parse(expr.strip(), mode="eval")
+    return _safe_eval_node(tree)
+
+
 @app.on_message(filters.command(["math"], prefixes=["/", "!", "."]))
 async def calculate_math(client, message: Message):   
     if len(message.command) < 2:
@@ -73,7 +111,7 @@ async def calculate_math(client, message: Message):
         
     expression = message.text.split(None, 1)[1]
     try:        
-        result = eval(expression)
+        result = _safe_math_eval(expression)
         response = f"<blockquote><emoji id='6334789677396002338'>✨</emoji> **ᴍᴀᴛʜ ꜱᴏʟᴠᴇᴅ:**\n\n<emoji id='6334672948774831861'>📈</emoji> Qᴜᴇꜱᴛɪᴏɴ: `{expression}`\n<emoji id='6334598469746952256'>💡</emoji> ᴀɴꜱᴡᴇʀ: **{result}**</blockquote>"
     except Exception:
         response = "<blockquote><emoji id='6334648089504122382'>❌</emoji> ɪɴᴠᴀʟɪᴅ ᴇxᴘʀᴇꜱꜱɪᴏɴ! ᴘʟᴇᴀꜱᴇ ᴇɴᴛᴇʀ ᴀ ᴠᴀʟɪᴅ ᴏɴᴇ.</blockquote>"
