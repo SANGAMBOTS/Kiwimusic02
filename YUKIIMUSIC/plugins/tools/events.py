@@ -66,7 +66,7 @@ async def generate_ai_wish(event_name):
     try:
         # LLaMA 3 8B is extremely fast and great for short texts
         response = await groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile", 
+            model="openai/gpt-oss-20b", 
             messages=[
                 {
                     "role": "system", 

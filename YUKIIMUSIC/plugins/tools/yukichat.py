@@ -104,7 +104,10 @@ def generate_system_message(raw_prompt):
 # GROQ API FUNCTION
 # ─────────────────────────────
 GROQ_MODELS = [
-    os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip() or "llama-3.1-8b-instant",
+    os.getenv("GROQ_MODEL", "openai/gpt-oss-20b").strip() or "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "llama-3.1-8b-instant",
     "llama-3.3-70b-versatile",
 ]
 
@@ -115,7 +118,11 @@ async def get_groq_response(messages_list, api_key):
         return "Boss ne abhi tak GROQ_API_KEY set nahi ki hai! 😅"
 
     url = "https://api.groq.com/openai/v1/chat/completions"
-    headers = {"Authorization": f"Bearer {effective_key}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {effective_key}",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0",
+    }
 
     try:
         async with aiohttp.ClientSession() as session:
