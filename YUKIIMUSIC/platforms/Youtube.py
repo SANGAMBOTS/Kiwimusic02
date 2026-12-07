@@ -25,32 +25,22 @@ YUKI_API_KEY = os.environ.get("YUKI_API_KEY", "").strip() or (
     YUKI_API_ENV if (YUKI_API_ENV and not YUKI_API_ENV.startswith(("http://", "https://"))) else ""
 )
 
-MEOW_API_URL = os.environ.get("MEOW_API_URL", "").strip()
-MEOW_API_KEY = os.environ.get("MEOW_API_KEY", "").strip()
-
-# Backward-compatible module globals (Yuki API first priority)
+# Backward-compatible module globals
 API_URL = YUKI_API_URL
-API_KEY = YUKI_API_KEY or MEOW_API_KEY or "YOUR_API_KEY"
+API_KEY = YUKI_API_KEY
 
 DOWNLOAD_DIR = "downloads"
 
 
 def _get_api_candidates():
-    """Return ordered (url, key) pairs with Yuki Primary & Backup first."""
+    """Return ordered (url, key) pairs for Yuki Primary & Backup gateways."""
     candidates = []
-    active_yuki_key = YUKI_API_KEY or MEOW_API_KEY
-    if YUKI_API_URL and active_yuki_key:
-        candidates.append((YUKI_API_URL, active_yuki_key))
-    if YUKI_BACKUP_API_URL and active_yuki_key:
-        pair = (YUKI_BACKUP_API_URL, active_yuki_key)
+    if YUKI_API_URL and YUKI_API_KEY:
+        candidates.append((YUKI_API_URL, YUKI_API_KEY))
+    if YUKI_BACKUP_API_URL and YUKI_API_KEY:
+        pair = (YUKI_BACKUP_API_URL, YUKI_API_KEY)
         if pair not in candidates:
             candidates.append(pair)
-    if MEOW_API_URL and MEOW_API_KEY:
-        pair = (MEOW_API_URL, MEOW_API_KEY)
-        if pair not in candidates:
-            candidates.append(pair)
-    if not candidates:
-        candidates.append((API_URL, API_KEY))
     return candidates
 
 
@@ -111,6 +101,40 @@ def time_to_seconds(time):
     return sum(int(x) * 60 ** i for i, x in enumerate(reversed(stringt.split(":"))))
 
 
+def _ytdlp_download_sync(video_id: str, file_path: str, media_type: str) -> str:
+    """Fallback downloader using yt-dlp when Yuki API fails."""
+    url = video_id if video_id.startswith(("http://", "https://")) else f"https://www.youtube.com/watch?v={video_id}"
+    if media_type == "video":
+        ydl_opts = {
+            "format": "best[height<=480][ext=mp4]/best[ext=mp4]/best",
+            "outtmpl": file_path,
+            "merge_output_format": "mp4",
+            "quiet": True,
+            "no_warnings": True,
+            "nocheckcertificate": True,
+        }
+    else:
+        ydl_opts = {
+            "format": "bestaudio/best",
+            "outtmpl": os.path.join(DOWNLOAD_DIR, f"{video_id}.%(ext)s"),
+            "quiet": True,
+            "no_warnings": True,
+            "nocheckcertificate": True,
+            "postprocessors": [
+                {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": "128",
+                }
+            ],
+        }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        ydl.download([url])
+    if os.path.exists(file_path) and os.path.getsize(file_path) > 10000:
+        return file_path
+    return None
+
+
 async def _download_via_api(
     video_id: str,
     file_path: str,
@@ -118,6 +142,7 @@ async def _download_via_api(
     quality: str,
     timeout_total: int,
 ) -> str:
+    # 1. Try Yuki API (Primary & Backup)
     for base_url, key in _get_api_candidates():
         try:
             async with aiohttp.ClientSession() as session:
@@ -137,7 +162,12 @@ async def _download_via_api(
                     os.remove(file_path)
                 except Exception:
                     pass
-    return None
+
+    # 2. Fallback to yt-dlp
+    try:
+        return await asyncio.to_thread(_ytdlp_download_sync, video_id, file_path, media_type)
+    except Exception:
+        return None
 
 
 async def download_song(link: str) -> str:
