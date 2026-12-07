@@ -203,8 +203,15 @@ class Call(PyTgCalls):
                 elif str(speed) == "0.75": vs = 1.35
                 elif str(speed) == "1.5": vs = 0.68
                 elif str(speed) == "2.0": vs = 0.5
-                proc = await asyncio.create_subprocess_shell(
-                    cmd=(f"ffmpeg -i {file_path} -filter:v setpts={vs}*PTS -filter:a atempo={speed} {out}"),
+                proc = await asyncio.create_subprocess_exec(
+                    "ffmpeg",
+                    "-i",
+                    str(file_path),
+                    "-filter:v",
+                    f"setpts={vs}*PTS",
+                    "-filter:a",
+                    f"atempo={speed}",
+                    str(out),
                     stdin=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                 )
