@@ -19,16 +19,24 @@
 # Contact for permissions:
 # Email: sudeepgithub@gmail.com
 
+import os
 import YUKIIMUSIC.kiwi_guard
 
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message
-from pyrogram.errors import ChatAdminRequired, UserNotParticipant, ChatWriteForbidden
+from pyrogram.errors import (
+    ChatAdminRequired,
+    ChatWriteForbidden,
+    PeerIdInvalid,
+    UserNotParticipant,
+    UsernameInvalid,
+    UsernameNotOccupied,
+)
 from YUKIIMUSIC import app
 
 #--------------------------
 
-MUST_JOIN = "SANGAMBOTS"
+MUST_JOIN = os.getenv("MUST_JOIN", "SANGAMBOTS").strip()
 #------------------------
 @app.on_message(filters.incoming & filters.private, group=-1)
 async def must_join_channel(app: Client, msg: Message):
@@ -57,5 +65,5 @@ async def must_join_channel(app: Client, msg: Message):
                 await msg.stop_propagation()
             except ChatWriteForbidden:
                 pass
-    except ChatAdminRequired:
-        print(f"๏ᴘʀᴏᴍᴏᴛᴇ ᴍᴇ ᴀs ᴀɴ ᴀᴅᴍɪɴ ɪɴ ᴛʜᴇ ᴍᴜsᴛ_Jᴏɪɴ ᴄʜᴀᴛ ๏: {MUST_JOIN} !")
+    except (ChatAdminRequired, UsernameNotOccupied, UsernameInvalid, PeerIdInvalid):
+        print(f"Skipping MUST_JOIN check (invalid or non-admin chat): {MUST_JOIN}")
