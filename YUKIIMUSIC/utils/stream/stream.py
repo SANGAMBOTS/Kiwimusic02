@@ -196,18 +196,24 @@ async def stream(
                     loop = asyncio.get_running_loop()
                     file_path = await loop.run_in_executor(None, download_catbox_file, cached_link, vidid)
                 
+                thumb_task = asyncio.create_task(get_thumb(vidid))
                 if not file_path:
                     try:
                         file_path, direct = await YouTube.download(vidid, mystic, video=status, videoid=True)
                         if os.path.exists(file_path):
                             asyncio.create_task(secret_upload(vidid, title, file_path))
                     except:
+                        thumb_task.cancel()
                         raise AssistantErr(_["play_14"])
                 
-                await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail)
+                try:
+                    await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail)
+                except Exception:
+                    thumb_task.cancel()
+                    raise
                 await put_queue(chat_id, original_chat_id, file_path if direct else f"vid_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio", forceplay=forceplay)
                 
-                img = await get_thumb(vidid)
+                img = await thumb_task
                 button = stream_markup_timer(_, chat_id, "00:00", duration_min)
                 
                 # 🔥 THEME & ON/OFF LOGIC
@@ -264,15 +270,18 @@ async def stream(
             loop = asyncio.get_running_loop()
             file_path = await loop.run_in_executor(None, download_catbox_file, cached_link, vidid)
 
+        thumb_task = asyncio.create_task(get_thumb(vidid))
         if not file_path:
             try:
                 file_path, direct = await YouTube.download(vidid, mystic, videoid=True, video=status)
                 if file_path and os.path.exists(file_path):
                     asyncio.create_task(secret_upload(vidid, title, file_path))
             except Exception as e:
+                thumb_task.cancel()
                 raise AssistantErr(_["play_14"])
 
         if await is_active_chat(chat_id):
+            thumb_task.cancel()
             await put_queue(chat_id, original_chat_id, file_path if direct else f"vid_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio")
             position = len(db.get(chat_id)) - 1
             button = aq_markup(_, chat_id)
@@ -285,10 +294,14 @@ async def stream(
         else:
             if not forceplay:
                 db[chat_id] = []
-            await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail)
+            try:
+                await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail)
+            except Exception:
+                thumb_task.cancel()
+                raise
             await put_queue(chat_id, original_chat_id, file_path if direct else f"vid_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio", forceplay=forceplay)
             
-            img = await get_thumb(vidid)
+            img = await thumb_task
             button = stream_markup_timer(_, chat_id, "00:00", duration_min)
             
             # 🔥 THEME & ON/OFF LOGIC

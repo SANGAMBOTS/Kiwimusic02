@@ -25,6 +25,7 @@ import random
 import asyncio
 import aiohttp
 from datetime import datetime
+from YUKIIMUSIC.utils.http import get_http_session
 from pyrogram import filters, Client
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from pyrogram.enums import ChatAction, ParseMode
@@ -125,20 +126,20 @@ async def get_groq_response(messages_list, api_key):
     }
 
     try:
-        async with aiohttp.ClientSession() as session:
-            for model_name in dict.fromkeys(GROQ_MODELS):
-                payload = {
-                    "model": model_name,
-                    "messages": messages_list,
-                    "temperature": 0.75,
-                    "max_tokens": 512,
-                }
-                async with session.post(url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=20)) as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        return data["choices"][0]["message"]["content"].strip()
-                    err_txt = await resp.text()
-                    print(f"Groq Model {model_name} Error ({resp.status}): {err_txt[:200]}")
+        session = get_http_session()
+        for model_name in dict.fromkeys(GROQ_MODELS):
+            payload = {
+                "model": model_name,
+                "messages": messages_list,
+                "temperature": 0.75,
+                "max_tokens": 512,
+            }
+            async with session.post(url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    return data["choices"][0]["message"]["content"].strip()
+                err_txt = await resp.text()
+                print(f"Groq Model {model_name} Error ({resp.status}): {err_txt[:200]}")
         return "Ugh, mera network thoda slow chal raha hai. Thodi der baad msg karna!"
     except Exception as e:
         print(f"Groq Request Error: {e}")
@@ -148,16 +149,30 @@ async def get_groq_response(messages_list, api_key):
 # ─────────────────────────────
 # /chatbot ON / OFF TOGGLE
 # ─────────────────────────────
+_CHATBOT_DOC_CACHE: dict | None = None
+
+
+async def _get_chatbot_doc() -> dict:
+    global _CHATBOT_DOC_CACHE
+    if _CHATBOT_DOC_CACHE is None:
+        _CHATBOT_DOC_CACHE = await yuki_db.find_one({"_id": "chatbot_toggle"}) or {
+            "_id": "chatbot_toggle",
+            "global_enabled": True,
+            "disabled_chats": [],
+        }
+    return _CHATBOT_DOC_CACHE
+
+
 async def is_chatbot_enabled(chat_id: int) -> bool:
-    doc = await yuki_db.find_one({"_id": "chatbot_toggle"}) or {}
+    doc = await _get_chatbot_doc()
     if not doc.get("global_enabled", True):
         return False
-    disabled_chats = doc.get("disabled_chats", [])
-    return chat_id not in disabled_chats
+    return chat_id not in doc.get("disabled_chats", [])
 
 
 @app.on_message(filters.command(["chatbot"], prefixes=["/", ".", "!"]))
 async def toggle_chatbot_cmd(client, message: Message):
+    global _CHATBOT_DOC_CACHE
     user_id = message.from_user.id if message.from_user else 0
     is_owner = user_id == config.OWNER_ID
     is_group = message.chat.type.name in ("GROUP", "SUPERGROUP")
@@ -175,7 +190,7 @@ async def toggle_chatbot_cmd(client, message: Message):
     parts = message.text.split(maxsplit=1)
     arg = parts[1].strip().lower() if len(parts) > 1 else ""
 
-    doc = await yuki_db.find_one({"_id": "chatbot_toggle"}) or {"_id": "chatbot_toggle", "global_enabled": True, "disabled_chats": []}
+    doc = await _get_chatbot_doc()
     disabled_chats = list(doc.get("disabled_chats", []))
 
     if arg not in ("on", "off"):
@@ -191,6 +206,8 @@ async def toggle_chatbot_cmd(client, message: Message):
                 {"$set": {"disabled_chats": disabled_chats}},
                 upsert=True,
             )
+            doc["disabled_chats"] = disabled_chats
+            _CHATBOT_DOC_CACHE = doc
             return await message.reply("✅ **Chatbot is chat mein ON kar diya gaya hai!**")
         else:
             if message.chat.id not in disabled_chats:
@@ -200,6 +217,8 @@ async def toggle_chatbot_cmd(client, message: Message):
                 {"$set": {"disabled_chats": disabled_chats}},
                 upsert=True,
             )
+            doc["disabled_chats"] = disabled_chats
+            _CHATBOT_DOC_CACHE = doc
             return await message.reply("❌ **Chatbot is chat mein OFF kar diya gaya hai!**")
     else:
         enabled = arg == "on"
@@ -208,6 +227,8 @@ async def toggle_chatbot_cmd(client, message: Message):
             {"$set": {"global_enabled": enabled}},
             upsert=True,
         )
+        doc["global_enabled"] = enabled
+        _CHATBOT_DOC_CACHE = doc
         state_txt = "ON ✅" if enabled else "OFF ❌"
         return await message.reply(f"**Global Chatbot {state_txt} kar diya gaya hai!**")
 

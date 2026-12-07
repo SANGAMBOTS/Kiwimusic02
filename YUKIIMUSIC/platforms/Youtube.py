@@ -9,12 +9,14 @@
 import asyncio
 import os
 import re
+import time
 from typing import Union
 import yt_dlp
 from pyrogram.enums import MessageEntityType
 from pyrogram.types import Message
 from youtubesearchpython.__future__ import VideosSearch, Playlist
 import aiohttp
+from YUKIIMUSIC.utils.http import get_http_session
 
 YUKI_API_ENV = os.environ.get("YUKI_API", "").strip()
 YUKI_API_URL = os.environ.get("YUKI_API_URL", "").strip() or (
@@ -85,15 +87,32 @@ def _ytdlp_search_sync(query: str, limit: int = 1):
     return results
 
 
+_SEARCH_CACHE: dict[tuple[str, int], tuple[float, list]] = {}
+_SEARCH_CACHE_TTL = 300.0
+_SEARCH_CACHE_MAX = 250
+
+
 async def _search_youtube(query: str, limit: int = 1):
+    cache_key = (query, limit)
+    now = time.monotonic()
+    cached = _SEARCH_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < _SEARCH_CACHE_TTL:
+        return cached[1]
+
+    data = []
     try:
         results = VideosSearch(query, limit=limit)
         data = (await results.next()).get("result") or []
-        if data:
-            return data
     except Exception:
         pass
-    return await asyncio.to_thread(_ytdlp_search_sync, query, limit)
+    if not data:
+        data = await asyncio.to_thread(_ytdlp_search_sync, query, limit)
+
+    if data:
+        if len(_SEARCH_CACHE) >= _SEARCH_CACHE_MAX:
+            _SEARCH_CACHE.pop(next(iter(_SEARCH_CACHE)))
+        _SEARCH_CACHE[cache_key] = (now, data)
+    return data
 
 
 def time_to_seconds(time):
@@ -143,16 +162,16 @@ async def _download_via_api(
     timeout_total: int,
 ) -> str:
     # 1. Try Yuki API (Primary & Backup)
+    session = get_http_session()
     for base_url, key in _get_api_candidates():
         try:
-            async with aiohttp.ClientSession() as session:
-                stream_url = f"{base_url}/stream/{video_id}?key={key}&type={media_type}&quality={quality}"
-                async with session.get(stream_url, timeout=aiohttp.ClientTimeout(total=timeout_total)) as resp:
-                    if resp.status != 200:
-                        continue
-                    with open(file_path, "wb") as f:
-                        async for chunk in resp.content.iter_chunked(131072):
-                            f.write(chunk)
+            stream_url = f"{base_url}/stream/{video_id}?key={key}&type={media_type}&quality={quality}"
+            async with session.get(stream_url, timeout=aiohttp.ClientTimeout(total=timeout_total)) as resp:
+                if resp.status != 200:
+                    continue
+                with open(file_path, "wb") as f:
+                    async for chunk in resp.content.iter_chunked(131072):
+                        f.write(chunk)
 
             if os.path.exists(file_path) and os.path.getsize(file_path) > 10000:
                 return file_path

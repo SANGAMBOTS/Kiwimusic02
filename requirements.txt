@@ -69,4 +69,5 @@ youtube-search
 youtube-search-python
 kurigram>=2.2.25
 six
+uvloop; sys_platform != "win32"
 git+https://github.com/yt-dlp/yt-dlp

@@ -38,6 +38,7 @@ from YUKIIMUSIC.utils.database import (
 )
 from YUKIIMUSIC.utils.decorators.language import LanguageStart
 from YUKIIMUSIC.utils.formatters import get_readable_time
+from YUKIIMUSIC.utils.http import get_http_session
 from YUKIIMUSIC.utils.inline import help_pannel, private_panel, start_panel
 from config import BANNED_USERS
 from strings import get_string
@@ -130,14 +131,14 @@ async def inject_premium_markup(chat_id, message_id, markup):
         raw_markup = get_raw_markup(markup)
         token = getattr(config, "BOT_TOKEN", getattr(app, "bot_token", None))
         url = f"https://api.telegram.org/bot{token}/editMessageReplyMarkup"
-        async with aiohttp.ClientSession() as session:
-            payload = {"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": raw_markup}}
-            async with session.post(url, json=payload) as resp:
-                res = await resp.json()
-                if not res.get("ok"):
-                    fallback_markup = _strip_custom_emoji_from_markup(raw_markup)
-                    payload["reply_markup"] = {"inline_keyboard": fallback_markup}
-                    await session.post(url, json=payload)
+        session = get_http_session()
+        payload = {"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": raw_markup}}
+        async with session.post(url, json=payload) as resp:
+            res = await resp.json()
+            if not res.get("ok"):
+                fallback_markup = _strip_custom_emoji_from_markup(raw_markup)
+                payload["reply_markup"] = {"inline_keyboard": fallback_markup}
+                await session.post(url, json=payload)
     except Exception:
         pass
 
@@ -161,27 +162,27 @@ async def send_magic_start(chat_id, photo_url, caption, markup, reply_to_id=None
         if reply_to_id:
             payload["reply_to_message_id"] = reply_to_id
 
-        async with aiohttp.ClientSession() as session:
-            async with session.post(url, json=payload) as resp:
-                res = await resp.json()
-                if res.get("ok"):
-                    return
+        session = get_http_session()
+        async with session.post(url, json=payload) as resp:
+            res = await resp.json()
+            if res.get("ok"):
+                return
 
-            # Retry keeping button colors (style) without custom emoji / effect
-            retry_payload = {
-                "chat_id": chat_id,
-                "photo": photo_url,
-                "caption": api_caption,
-                "parse_mode": "HTML",
-                "has_spoiler": True,
-                "reply_markup": {"inline_keyboard": _strip_custom_emoji_from_markup(raw_markup)},
-            }
-            if reply_to_id:
-                retry_payload["reply_to_message_id"] = reply_to_id
-            async with session.post(url, json=retry_payload) as resp2:
-                res2 = await resp2.json()
-                if res2.get("ok"):
-                    return
+        # Retry keeping button colors (style) without custom emoji / effect
+        retry_payload = {
+            "chat_id": chat_id,
+            "photo": photo_url,
+            "caption": api_caption,
+            "parse_mode": "HTML",
+            "has_spoiler": True,
+            "reply_markup": {"inline_keyboard": _strip_custom_emoji_from_markup(raw_markup)},
+        }
+        if reply_to_id:
+            retry_payload["reply_to_message_id"] = reply_to_id
+        async with session.post(url, json=retry_payload) as resp2:
+            res2 = await resp2.json()
+            if res2.get("ok"):
+                return
 
         actual_markup = fix_markup(markup) if isinstance(markup, list) else markup
         run = await app.send_photo(chat_id, photo=photo_url, caption=caption, has_spoiler=True, reply_markup=actual_markup)

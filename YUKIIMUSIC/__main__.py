@@ -21,6 +21,11 @@
 
 import YUKIIMUSIC.kiwi_guard
 import asyncio
+try:
+    import uvloop
+    uvloop.install()
+except ImportError:
+    pass
 import importlib
 import logging # Added for silencer
 import os #  Added for auto-injector
@@ -121,6 +126,11 @@ async def init():
     await idle()
     await app.stop()
     await userbot.stop()
+    try:
+        from YUKIIMUSIC.utils.http import close_http_session
+        await close_http_session()
+    except Exception:
+        pass
     LOGGER("YUKIIMUSIC").info("𝗦𝗧𝗢𝗣 𝐒 𝛖 𝐝 ֟፝ᥱ 𝛆 𝛒 </𝟑 𝗠𝗨𝗦𝗜𝗖🎻 𝗕𝗢𝗧..")
 
 
