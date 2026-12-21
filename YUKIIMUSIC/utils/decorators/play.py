@@ -22,6 +22,8 @@
 import YUKIIMUSIC.kiwi_guard
 import asyncio
 
+import asyncio
+import time
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.errors import (
     ChatAdminRequired,
@@ -49,9 +51,17 @@ from strings import get_string
 links = {}
 
 
+_MEMBER_CACHE: dict[tuple[int, int], float] = {}
+_MEMBER_CACHE_TTL = 300.0
+
+
 def PlayWrapper(command):
     async def wrapper(client, message):
-        language = await get_lang(message.chat.id)
+        t0 = time.monotonic()
+        language, maint = await asyncio.gather(
+            get_lang(message.chat.id),
+            is_maintenance(),
+        )
         _ = get_string(language)
         if message.sender_chat:
             upl = InlineKeyboardMarkup(
@@ -66,17 +76,20 @@ def PlayWrapper(command):
             )
             return await message.reply_text(_["general_3"], reply_markup=upl)
 
-        if await is_maintenance() is False:
+        if maint is False:
             if message.from_user.id not in SUDOERS:
                 return await message.reply_text(
                     text=f"{app.mention} ɪs ᴜɴᴅᴇʀ ᴍᴀɪɴᴛᴇɴᴀɴᴄᴇ, ᴠɪsɪᴛ <a href={SUPPORT_CHAT}>sᴜᴘᴘᴏʀᴛ ᴄʜᴀᴛ</a> ғᴏʀ ᴋɴᴏᴡɪɴɢ ᴛʜᴇ ʀᴇᴀsᴏɴ.",
                     disable_web_page_preview=True,
                 )
 
-        try:
-            await message.delete()
-        except:
-            pass
+        async def _safe_delete():
+            try:
+                await message.delete()
+            except Exception:
+                pass
+
+        asyncio.create_task(_safe_delete())
 
         audio_telegram = (
             (message.reply_to_message.audio or message.reply_to_message.voice)
@@ -111,8 +124,10 @@ def PlayWrapper(command):
         else:
             chat_id = message.chat.id
             channel = None
-        playmode = await get_playmode(message.chat.id)
-        playty = await get_playtype(message.chat.id)
+        playmode, playty = await asyncio.gather(
+            get_playmode(message.chat.id),
+            get_playtype(message.chat.id),
+        )
         if playty != "Everyone":
             if message.from_user.id not in SUDOERS:
                 admins = adminlist.get(message.chat.id)
@@ -139,20 +154,25 @@ def PlayWrapper(command):
             userbot = await get_assistant(chat_id)
             if not getattr(userbot, "id", None):
                 return await message.reply_text("⏳ Assistant starting up, try again in 2 seconds.")
+            member_key = (chat_id, userbot.id)
+            now = time.monotonic()
+            cached_member = _MEMBER_CACHE.get(member_key, 0.0) > now
             try:
-                try:
-                    get = await app.get_chat_member(chat_id, userbot.id)
-                except ChatAdminRequired:
-                    return await message.reply_text(_["call_1"])
-                if (
-                    get.status == ChatMemberStatus.BANNED
-                    or get.status == ChatMemberStatus.RESTRICTED
-                ):
-                    return await message.reply_text(
-                        _["call_2"].format(
-                            app.mention, userbot.id, userbot.name, userbot.username
-                        ), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(text= "๏ 𝗨ɴʙᴀɴ 𝗔ssɪsᴛᴀɴᴛ ๏", callback_data=f"unban_assistant")]])
-                    )
+                if not cached_member:
+                    try:
+                        get = await app.get_chat_member(chat_id, userbot.id)
+                    except ChatAdminRequired:
+                        return await message.reply_text(_["call_1"])
+                    if (
+                        get.status == ChatMemberStatus.BANNED
+                        or get.status == ChatMemberStatus.RESTRICTED
+                    ):
+                        return await message.reply_text(
+                            _["call_2"].format(
+                                app.mention, userbot.id, userbot.name, userbot.username
+                            ), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(text= "๏ 𝗨ɴʙᴀɴ 𝗔ssɪsᴛᴀɴᴛ ๏", callback_data=f"unban_assistant")]])
+                        )
+                    _MEMBER_CACHE[member_key] = now + _MEMBER_CACHE_TTL
             except UserNotParticipant:
                 if chat_id in links:
                     invitelink = links[chat_id]

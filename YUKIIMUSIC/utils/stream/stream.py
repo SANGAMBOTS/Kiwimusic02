@@ -22,10 +22,16 @@
 import YUKIIMUSIC.kiwi_guard
 import os
 import asyncio
+import logging
+import time
 import requests
 import aiohttp
 from random import randint
 from typing import Union
+
+from YUKIIMUSIC.utils.http import get_http_session
+
+_stream_log = logging.getLogger("YUKIIMUSIC.stream")
 
 from pyrogram.types import InlineKeyboardMarkup
 
@@ -98,8 +104,8 @@ async def inject_premium_markup(chat_id, message_id, markup):
             "message_id": message_id,
             "reply_markup": {"inline_keyboard": markup}
         }
-        async with aiohttp.ClientSession() as session:
-            await session.post(url, json=payload)
+        session = get_http_session()
+        await session.post(url, json=payload)
     except Exception as e:
         print(f"❌ Markup Injection Error: {e}")
 
@@ -267,6 +273,7 @@ async def stream(
 
         # When DEFAULT_VELOX_API is active, skip slow blocking Catbox downloads
         # and overlap MongoDB player-settings reads with Velox resolve.
+        t_stream_start = time.monotonic()
         if getattr(config, "DEFAULT_VELOX_API", False):
             theme, is_on, dl_result = await asyncio.gather(
                 get_player_style(chat_id),
@@ -274,6 +281,7 @@ async def stream(
                 YouTube.download(vidid, mystic, videoid=True, video=status),
                 return_exceptions=True,
             )
+            dl_ms = (time.monotonic() - t_stream_start) * 1000
             if isinstance(theme, Exception):
                 theme = 2
             if isinstance(is_on, Exception):
@@ -287,6 +295,7 @@ async def stream(
             if file_path and os.path.exists(file_path):
                 asyncio.create_task(secret_upload(vidid, title, file_path))
         else:
+            dl_ms = 0.0
             cached_link = check_hijack_db(vidid)
             if cached_link:
                 loop = asyncio.get_running_loop()
@@ -299,7 +308,9 @@ async def stream(
             thumb_task = asyncio.create_task(get_thumb(vidid)) if (is_on and theme != 2) else None
             if not file_path:
                 try:
+                    t_dl = time.monotonic()
                     file_path, direct = await YouTube.download(vidid, mystic, videoid=True, video=status)
+                    dl_ms = (time.monotonic() - t_dl) * 1000
                     if file_path and os.path.exists(file_path):
                         asyncio.create_task(secret_upload(vidid, title, file_path))
                 except Exception as e:
@@ -322,12 +333,18 @@ async def stream(
         else:
             if not forceplay:
                 db[chat_id] = []
+            t_join = time.monotonic()
             try:
                 await YUKII.join_call(chat_id, original_chat_id, file_path, video=status, image=thumbnail)
             except Exception:
                 if thumb_task:
                     thumb_task.cancel()
                 raise
+            join_ms = (time.monotonic() - t_join) * 1000
+            _stream_log.info(
+                "PLAY_TIMING chat=%s vid=%s video=%s dl_ms=%.0f join_ms=%.0f total_ms=%.0f",
+                chat_id, vidid, bool(video), dl_ms, join_ms, (time.monotonic() - t_stream_start) * 1000,
+            )
             await put_queue(chat_id, original_chat_id, file_path if direct else f"vid_{vidid}", title, duration_min, user_name, vidid, user_id, "video" if video else "audio", forceplay=forceplay)
             
             img = await thumb_task if thumb_task else None

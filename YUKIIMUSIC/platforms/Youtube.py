@@ -131,10 +131,28 @@ def _cache_velox_payload(payload: dict):
 
 
 async def _search_real_video_id(query: str):
-    """Find a real widescreen YouTube music video ID (skipping static square Art Tracks)."""
+    """Find a real widescreen YouTube music video ID fast (direct ytInitialData parse)."""
     q = (query or "").strip()
     if not q:
         return None
+    # 1. PulseRustMusic-style direct HTTP scrape of YouTube search HTML (~100-350ms, no subprocess)
+    try:
+        import urllib.parse
+        session = get_http_session()
+        search_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(q)}&hl=en"
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        async with session.get(search_url, headers=headers, timeout=aiohttp.ClientTimeout(total=4)) as resp:
+            if resp.status == 200:
+                html = await resp.text()
+                m = re.search(r'"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})"', html)
+                if m:
+                    return m.group(1)
+    except Exception:
+        pass
+    # 2. Fallback: VideosSearch
     try:
         results = VideosSearch(q, limit=5)
         items = (await results.next()).get("result") or []
