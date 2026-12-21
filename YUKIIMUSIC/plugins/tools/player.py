@@ -35,50 +35,29 @@ from config import BANNED_USERS
 # 🔥 AUTOPLAY DATABASE IMPORTS
 from YUKIIMUSIC.utils.database import autoplay_on, autoplay_off, is_autoplay_on
 
-# 🔥 PLAYER DATABASE SETUP
-playerdb = mongodb.player_settings
+# 🔥 PLAYER DATABASE SETUP (RAM cached + write-through)
+from YUKIIMUSIC.utils.player_cache import get_player_setting, set_player_setting
 
 # --- PLAYER STYLE DB ---
 async def get_player_style(chat_id):
-    user = await playerdb.find_one({"chat_id": chat_id})
-    if user and "style" in user:
-        return user["style"]
-    if chat_id != "GLOBAL":
-        global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
-        if global_user and "style" in global_user:
-            return global_user["style"]
-    return 2
+    return await get_player_setting(chat_id, "style", 2)
 
 async def set_player_style(chat_id, style: int):
-    await playerdb.update_one({"chat_id": chat_id}, {"$set": {"style": style}}, upsert=True)
+    await set_player_setting(chat_id, "style", style)
 
 # --- PLAYER ON/OFF DB ---
 async def is_player_on(chat_id):
-    user = await playerdb.find_one({"chat_id": chat_id})
-    if user and "is_on" in user:
-        return user["is_on"]
-    if chat_id != "GLOBAL":
-        global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
-        if global_user and "is_on" in global_user:
-            return global_user["is_on"]
-    return True
+    return await get_player_setting(chat_id, "is_on", True)
 
 async def set_player_on(chat_id, is_on: bool):
-    await playerdb.update_one({"chat_id": chat_id}, {"$set": {"is_on": is_on}}, upsert=True)
+    await set_player_setting(chat_id, "is_on", is_on)
 
 # --- MUSIC ON/OFF DB (NEW) ---
 async def is_music_on(chat_id):
-    user = await playerdb.find_one({"chat_id": chat_id})
-    if user and "music_on" in user:
-        return user["music_on"]
-    if chat_id != "GLOBAL":
-        global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
-        if global_user and "music_on" in global_user:
-            return global_user["music_on"]
-    return True
+    return await get_player_setting(chat_id, "music_on", True)
 
 async def set_music_on(chat_id, is_on: bool):
-    await playerdb.update_one({"chat_id": chat_id}, {"$set": {"music_on": is_on}}, upsert=True)
+    await set_player_setting(chat_id, "music_on", is_on)
 
 
 # 🔥 KEYBOARD GENERATOR (UPDATED WITH AUTOPLAY TOGGLE)

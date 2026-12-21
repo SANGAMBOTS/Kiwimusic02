@@ -42,17 +42,10 @@ except ImportError:
     HAS_PREVIEW_OPTIONS = False
 
 # 🔥 THEME ENGINE SETUP
-playerdb = mongodb.player_settings
+from YUKIIMUSIC.utils.player_cache import get_player_setting
 
 async def get_player_style(chat_id):
-    user = await playerdb.find_one({"chat_id": chat_id})
-    if user and "style" in user:
-        return user["style"]
-    if chat_id != "GLOBAL":
-        global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
-        if global_user and "style" in global_user:
-            return global_user["style"]
-    return 2
+    return await get_player_setting(chat_id, "style", 2)
 
 
 # 🔥 MAGIC BUTTON FIXER (PREMIUM EMOJI CRASH FIX) 🔥

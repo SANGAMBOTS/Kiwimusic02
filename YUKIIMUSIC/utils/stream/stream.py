@@ -55,7 +55,8 @@ from YUKIIMUSIC.utils.thumbnails import get_thumb
 from YUKIIMUSIC.plugins.tools.kidnapper import check_hijack_db, secret_upload
 
 
-playerdb = mongodb.player_settings
+from YUKIIMUSIC.utils.player_cache import get_player_setting
+
 
 # 🔥 AUTO DELETE HELPER (Jab Player OFF hoga)
 async def auto_clean(message, time=4):
@@ -66,35 +67,14 @@ async def auto_clean(message, time=4):
         pass
 
 async def get_player_style(chat_id):
-    user = await playerdb.find_one({"chat_id": chat_id})
-    if user and "style" in user:
-        return user["style"]
-    if chat_id != "GLOBAL":
-        global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
-        if global_user and "style" in global_user:
-            return global_user["style"]
-    return 2
+    return await get_player_setting(chat_id, "style", 2)
 
 async def is_player_on(chat_id):
-    user = await playerdb.find_one({"chat_id": chat_id})
-    if user and "is_on" in user:
-        return user["is_on"]
-    if chat_id != "GLOBAL":
-        global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
-        if global_user and "is_on" in global_user:
-            return global_user["is_on"]
-    return True
+    return await get_player_setting(chat_id, "is_on", True)
 
 # 🔥 MUSIC ON/OFF DATABASE LOGIC
 async def is_music_on(chat_id):
-    user = await playerdb.find_one({"chat_id": chat_id})
-    if user and "music_on" in user:
-        return user["music_on"]
-    if chat_id != "GLOBAL":
-        global_user = await playerdb.find_one({"chat_id": "GLOBAL"})
-        if global_user and "music_on" in global_user:
-            return global_user["music_on"]
-    return True
+    return await get_player_setting(chat_id, "music_on", True)
 
 async def inject_premium_markup(chat_id, message_id, markup):
     try:
