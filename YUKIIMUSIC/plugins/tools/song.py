@@ -39,7 +39,6 @@ from pyrogram.types import Message
 from youtubesearchpython import VideosSearch
 from youtubesearchpython import SearchVideos
 import re
-from pykeyboard import InlineKeyboard
 from pyrogram.enums import ChatAction
 from pyrogram.types import (InlineKeyboardButton,
                             InlineKeyboardMarkup, InputMediaAudio,
@@ -173,7 +172,7 @@ async def song_helper_cb(client, CallbackQuery, _):
             formats_available, link = await YouTube.formats(vidid, True)
         except:
             return await CallbackQuery.edit_message_text(_["song_7"])
-        keyboard = InlineKeyboard()
+        rows = []
         done = []
         for x in formats_available:
             check = x["format"]
@@ -187,13 +186,13 @@ async def song_helper_cb(client, CallbackQuery, _):
                     continue
                 sz = convert_bytes(x["filesize"])
                 fom = x["format_id"]
-                keyboard.row(
+                rows.append([
                     InlineKeyboardButton(
                         text=f"{form} Quality Audio = {sz}",
                         callback_data=f"song_download {stype}|{fom}|{vidid}",
                     ),
-                )
-        keyboard.row(
+                ])
+        rows.append([
             InlineKeyboardButton(
                 text=_["BACK_BUTTON"],
                 callback_data=f"song_back {stype}|{vidid}",
@@ -201,15 +200,15 @@ async def song_helper_cb(client, CallbackQuery, _):
             InlineKeyboardButton(
                 text=_["CLOSE_BUTTON"], callback_data=f"close"
             ),
-        )
-        return await CallbackQuery.edit_message_reply_markup(reply_markup=keyboard)
+        ])
+        return await CallbackQuery.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup(rows))
     else:
         try:
             formats_available, link = await YouTube.formats(vidid, True)
         except Exception as e:
             print(e)
             return await CallbackQuery.edit_message_text(_["song_7"])
-        keyboard = InlineKeyboard()
+        rows = []
         done = [160, 133, 134, 135, 136, 137, 298, 299, 264, 304, 266]
         for x in formats_available:
             check = x["format"]
@@ -220,13 +219,13 @@ async def song_helper_cb(client, CallbackQuery, _):
             sz = convert_bytes(x["filesize"])
             ap = check.split("-")[1]
             to = f"{ap} = {sz}"
-            keyboard.row(
+            rows.append([
                 InlineKeyboardButton(
                     text=to,
                     callback_data=f"song_download {stype}|{x['format_id']}|{vidid}",
                 )
-            )
-        keyboard.row(
+            ])
+        rows.append([
             InlineKeyboardButton(
                 text=_["BACK_BUTTON"],
                 callback_data=f"song_back {stype}|{vidid}",
@@ -234,8 +233,8 @@ async def song_helper_cb(client, CallbackQuery, _):
             InlineKeyboardButton(
                 text=_["CLOSE_BUTTON"], callback_data=f"close"
             ),
-        )
-        return await CallbackQuery.edit_message_reply_markup(reply_markup=keyboard)
+        ])
+        return await CallbackQuery.edit_message_reply_markup(reply_markup=InlineKeyboardMarkup(rows))
 
 
 # 🚀 TERA YUKI API IMPLEMENTATION YAHAN HAI 🚀
