@@ -26,6 +26,20 @@ ASSUSERNAME = getenv("ASSUSERNAME" , "Kaito_3_2")
 # ---------------------------------------------------------
 GROQ_API_KEY = getenv("GROQ_API_KEY", "")
 
+def _env_bool(val, default=True):
+    if val is None or str(val).strip() == "":
+        return default
+    return str(val).strip().lower() in ("1", "true", "yes", "on")
+
+# True -> use inbuilt Velox API (via py-calls) for instant direct streams
+# False -> use default Yuki API / yt-dlp downloader inside Youtube.py
+DEFAULT_VELOX_API = _env_bool(
+    getenv("DEFAULT_VELOX_API") or getenv("DEFAULT_VOPX_API") or getenv("defaultvopxapi"),
+    True,
+)
+DEFAULT_VOPX_API = DEFAULT_VELOX_API
+VELOX_API_KEY = (getenv("VELOX_API_KEY") or "").strip()
+
 #---------------------------------------------------------------
 #---------------------------------------------------------------
 MONGO_DB_URI = getenv("MONGO_DB_URI", "mongodb+srv://theriyamusic94:f67KlgTyzr3TTutn@cluster0.lym5x.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0")

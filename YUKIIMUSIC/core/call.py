@@ -278,14 +278,27 @@ class Call(PyTgCalls):
         await asyncio.sleep(0.2)
         await assistant.leave_group_call(config.LOGGER_ID)
 
+    async def _post_join_housekeeping(self, assistant, chat_id: int):
+        try:
+            if await is_autoend():
+                counter[chat_id] = {}
+                users = len(await assistant.get_participants(chat_id))
+                if users == 1:
+                    autoend[chat_id] = datetime.now() + timedelta(minutes=1)
+        except Exception:
+            pass
+
     async def join_call(self, chat_id: int, original_chat_id: int, link, video: Union[bool, str] = None, image: Union[bool, str] = None):
-        assistant = await group_assistant(self, chat_id)
-        language = await get_lang(chat_id)
+        assistant, language = await asyncio.gather(
+            group_assistant(self, chat_id),
+            get_lang(chat_id),
+        )
         _ = get_string(language)
         if video:
             stream = AudioVideoPiped(link, audio_parameters=HighQualityAudio(), video_parameters=MediumQualityVideo())
         else:
             stream = AudioPiped(link, audio_parameters=HighQualityAudio())
+        # Instant VC join FIRST — RAM flags update immediately, autoend/participants check in background.
         try:
             await assistant.join_group_call(chat_id, stream, stream_type=StreamType().pulse_stream)
         except NoActiveGroupCall:
@@ -298,11 +311,7 @@ class Call(PyTgCalls):
         await music_on(chat_id)
         if video:
             await add_active_video_chat(chat_id)
-        if await is_autoend():
-            counter[chat_id] = {}
-            users = len(await assistant.get_participants(chat_id))
-            if users == 1:
-                autoend[chat_id] = datetime.now() + timedelta(minutes=1)
+        asyncio.create_task(self._post_join_housekeeping(assistant, chat_id))
 
     async def change_stream(self, client, chat_id):
         check = db.get(chat_id)

@@ -7,6 +7,7 @@
 # All rights reserved
 
 import asyncio
+import logging
 import os
 import re
 import time
@@ -16,7 +17,32 @@ from pyrogram.enums import MessageEntityType
 from pyrogram.types import Message
 from youtubesearchpython.__future__ import VideosSearch, Playlist
 import aiohttp
+import config
 from YUKIIMUSIC.utils.http import get_http_session
+
+try:
+    from pytgcalls import velox as _velox_mod
+except Exception:
+    _velox_mod = None
+
+_yt_log = logging.getLogger("YUKIIMUSIC.platforms.Youtube")
+
+DEFAULT_VELOX_API = bool(getattr(config, "DEFAULT_VELOX_API", True))
+VELOX_API_KEY = (
+    os.environ.get("VELOX_API_KEY", "").strip()
+    or getattr(config, "VELOX_API_KEY", "").strip()
+)
+VELOX_READY = bool(DEFAULT_VELOX_API and VELOX_API_KEY and _velox_mod is not None)
+
+if DEFAULT_VELOX_API:
+    if VELOX_READY:
+        _yt_log.info("YouTube Engine: VELOX API (instant direct stream + fastvc prebuf)")
+    else:
+        _yt_log.warning(
+            "YouTube Engine: DEFAULT_VELOX_API=True but VELOX_API_KEY missing — falling back to Yuki API/yt-dlp"
+        )
+else:
+    _yt_log.info("YouTube Engine: DEFAULT (Yuki API / yt-dlp)")
 
 YUKI_API_ENV = os.environ.get("YUKI_API", "").strip()
 YUKI_API_URL = os.environ.get("YUKI_API_URL", "").strip() or (
@@ -220,10 +246,64 @@ async def _download_via_api(
         return None
 
 
+def _extract_video_id(link: str) -> str:
+    raw = (link or "").strip()
+    if "v=" in raw:
+        return raw.split("v=")[-1].split("&")[0]
+    if "youtu.be/" in raw:
+        return raw.split("youtu.be/")[-1].split("?")[0].split("&")[0]
+    return raw
+
+
+def _pick_muxed_velox_video_url(payload: dict):
+    """Pick a muxed (video+audio) MP4 URL so AudioVideoPiped(url) plays with sound."""
+    streams = payload.get("video_streams") or []
+    for preferred_itag in (22, 18):
+        for s in streams:
+            if not isinstance(s, dict):
+                continue
+            if int(s.get("itag") or 0) == preferred_itag:
+                url = s.get("url") or s.get("proxy_url")
+                if url:
+                    return url
+    for s in streams:
+        if not isinstance(s, dict):
+            continue
+        mime = str(s.get("mime") or "").lower()
+        acodec = s.get("acodec") or s.get("audio_codec")
+        if ("mp4" in mime and (s.get("has_audio") or acodec)) and (s.get("url") or s.get("proxy_url")):
+            return s.get("url") or s.get("proxy_url")
+    return None
+
+
+async def _resolve_velox_stream(video_id: str, media_type: str):
+    if not VELOX_READY:
+        return None
+    try:
+        # Ensure py-calls inbuilt velox sees the exact VELOX_API_KEY
+        if not os.environ.get("VELOX_API_KEY") and VELOX_API_KEY:
+            os.environ["VELOX_API_KEY"] = VELOX_API_KEY
+        payload = await _velox_mod.resolve(video_id=video_id)
+        if not isinstance(payload, dict) or not payload.get("ok", True):
+            return None
+        if media_type == "audio":
+            return _velox_mod.extract_audio_url(payload)
+        return _pick_muxed_velox_video_url(payload)
+    except Exception as exc:
+        _yt_log.warning("Velox resolve failed for %s (%s): %s — falling back", video_id, media_type, exc)
+        return None
+
+
 async def download_song(link: str) -> str:
-    video_id = link.split("v=")[-1].split("&")[0] if "v=" in link else link
+    video_id = _extract_video_id(link)
     if not video_id or len(video_id) < 3:
         return None
+
+    # 1. Instant direct stream via inbuilt Velox API when DEFAULT_VELOX_API=True
+    if VELOX_READY:
+        direct_url = await _resolve_velox_stream(video_id, "audio")
+        if direct_url:
+            return direct_url
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp3")
@@ -235,9 +315,15 @@ async def download_song(link: str) -> str:
 
 
 async def download_video(link: str) -> str:
-    video_id = link.split("v=")[-1].split("&")[0] if "v=" in link else link
+    video_id = _extract_video_id(link)
     if not video_id or len(video_id) < 3:
         return None
+
+    # 1. Instant direct muxed MP4 via Velox when available
+    if VELOX_READY:
+        direct_url = await _resolve_velox_stream(video_id, "video")
+        if direct_url:
+            return direct_url
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp4")
@@ -427,7 +513,10 @@ class YouTubeAPI:
             else:
                 downloaded_file = await download_song(link)
             if downloaded_file:
-                return downloaded_file, True
+                # For http(s) direct stream URLs, mark direct=False so queued tracks
+                # re-resolve via Velox cache (never stalling on expired CDN URLs).
+                is_local = not downloaded_file.startswith(("http://", "https://"))
+                return downloaded_file, is_local
             return None, False
         except Exception:
             return None, False

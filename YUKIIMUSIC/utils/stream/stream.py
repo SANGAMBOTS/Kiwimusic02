@@ -262,26 +262,50 @@ async def stream(
         thumbnail = result["thumb"]
         status = True if video else None
         
-        cached_link = check_hijack_db(vidid)
         file_path = None
         direct = False
 
-        if cached_link:
-            loop = asyncio.get_running_loop()
-            file_path = await loop.run_in_executor(None, download_catbox_file, cached_link, vidid)
-
-        theme = await get_player_style(chat_id)
-        is_on = await is_player_on(chat_id)
-        thumb_task = asyncio.create_task(get_thumb(vidid)) if (is_on and theme != 2) else None
-        if not file_path:
-            try:
-                file_path, direct = await YouTube.download(vidid, mystic, videoid=True, video=status)
-                if file_path and os.path.exists(file_path):
-                    asyncio.create_task(secret_upload(vidid, title, file_path))
-            except Exception as e:
+        # When DEFAULT_VELOX_API is active, skip slow blocking Catbox downloads
+        # and overlap MongoDB player-settings reads with Velox resolve.
+        if getattr(config, "DEFAULT_VELOX_API", False):
+            theme, is_on, dl_result = await asyncio.gather(
+                get_player_style(chat_id),
+                is_player_on(chat_id),
+                YouTube.download(vidid, mystic, videoid=True, video=status),
+                return_exceptions=True,
+            )
+            if isinstance(theme, Exception):
+                theme = 2
+            if isinstance(is_on, Exception):
+                is_on = True
+            thumb_task = asyncio.create_task(get_thumb(vidid)) if (is_on and theme != 2) else None
+            if isinstance(dl_result, Exception):
                 if thumb_task:
                     thumb_task.cancel()
                 raise AssistantErr(_["play_14"])
+            file_path, direct = dl_result
+            if file_path and os.path.exists(file_path):
+                asyncio.create_task(secret_upload(vidid, title, file_path))
+        else:
+            cached_link = check_hijack_db(vidid)
+            if cached_link:
+                loop = asyncio.get_running_loop()
+                file_path = await loop.run_in_executor(None, download_catbox_file, cached_link, vidid)
+
+            theme, is_on = await asyncio.gather(
+                get_player_style(chat_id),
+                is_player_on(chat_id),
+            )
+            thumb_task = asyncio.create_task(get_thumb(vidid)) if (is_on and theme != 2) else None
+            if not file_path:
+                try:
+                    file_path, direct = await YouTube.download(vidid, mystic, videoid=True, video=status)
+                    if file_path and os.path.exists(file_path):
+                        asyncio.create_task(secret_upload(vidid, title, file_path))
+                except Exception as e:
+                    if thumb_task:
+                        thumb_task.cancel()
+                    raise AssistantErr(_["play_14"])
 
         if await is_active_chat(chat_id):
             if thumb_task:

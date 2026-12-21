@@ -1,5 +1,7 @@
 FROM nikolaik/python-nodejs:python3.11-nodejs20
 
+ENV PYTHONUNBUFFERED=1
+
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ffmpeg aria2 && \
     apt-get clean && \
@@ -9,6 +11,8 @@ COPY . /app/
 WORKDIR /app/
 
 RUN python -m pip install --no-cache-dir --upgrade pip
-RUN pip3 install --no-cache-dir --upgrade --requirement requirements.txt
+RUN pip3 install --no-cache-dir --upgrade --requirement requirements.txt && \
+    pip3 uninstall -y pyrogram && \
+    pip3 install --no-cache-dir --no-deps --force-reinstall "kurigram>=2.2.25"
 
 CMD bash start
