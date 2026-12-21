@@ -130,8 +130,55 @@ def _cache_velox_payload(payload: dict):
         _VELOX_BY_ID[vid] = (time.monotonic() + _VELOX_BY_ID_TTL, payload)
 
 
-async def _velox_search_single(query: str):
-    """Single-hop PulseRustMusic-style search + stream resolve via inbuilt Velox API."""
+async def _search_real_video_id(query: str):
+    """Find a real widescreen YouTube music video ID (skipping static square Art Tracks)."""
+    q = (query or "").strip()
+    if not q:
+        return None
+    try:
+        results = VideosSearch(q, limit=5)
+        items = (await results.next()).get("result") or []
+        for item in items:
+            vid = item.get("id")
+            channel_name = str((item.get("channel") or {}).get("name") or "").lower()
+            title = str(item.get("title") or "").lower()
+            if vid and not channel_name.endswith("- topic") and "auto-generated" not in title:
+                return vid
+        if items and items[0].get("id"):
+            return items[0]["id"]
+    except Exception:
+        pass
+    try:
+        items = await asyncio.to_thread(_ytdlp_search_sync, q, 3)
+        if items and items[0].get("id"):
+            return items[0]["id"]
+    except Exception:
+        pass
+    return None
+
+
+def _is_square_art_track(payload: dict) -> bool:
+    """Detect YouTube Music static square Art Tracks (e.g. 360x360, 1080x1080)."""
+    for key in ("best_muxed", "best_video"):
+        obj = payload.get(key)
+        if isinstance(obj, dict):
+            res = str(obj.get("resolution") or "").lower()
+            if "x" in res:
+                parts = res.split("x", 1)
+                if parts[0].isdigit() and parts[1].isdigit():
+                    w, h = int(parts[0]), int(parts[1])
+                    if w > 0 and h > 0 and w == h:
+                        return True
+    artist = str(payload.get("artist") or "").lower()
+    return artist.endswith("- topic")
+
+
+async def _velox_search_single(query: str, for_video: bool = False):
+    """Single-hop PulseRustMusic-style search + stream resolve via inbuilt Velox API.
+
+    For `/vplay` text queries (`for_video=True`), resolve a real YouTube video ID
+    first so Velox doesn't return a static square Art Track thumbnail video.
+    """
     if not VELOX_READY:
         return None
     try:
@@ -139,6 +186,10 @@ async def _velox_search_single(query: str):
             os.environ["VELOX_API_KEY"] = VELOX_API_KEY
         q = (query or "").strip()
         vid = _extract_video_id(q) if ("youtube.com" in q or "youtu.be" in q) else None
+        if for_video and not (vid and len(vid) == 11):
+            real_vid = await _search_real_video_id(q)
+            if real_vid:
+                vid = real_vid
         if vid and len(vid) == 11:
             cached = _VELOX_BY_ID.get(vid)
             if cached and cached[0] > time.monotonic():
@@ -198,8 +249,8 @@ async def _oembed_metadata(url: str):
         return []
 
 
-async def _search_youtube(query: str, limit: int = 1):
-    cache_key = (query, limit)
+async def _search_youtube(query: str, limit: int = 1, for_video: bool = False):
+    cache_key = (query, limit, for_video)
     now = time.monotonic()
     cached = _SEARCH_CACHE.get(cache_key)
     if cached and (now - cached[0]) < _SEARCH_CACHE_TTL:
@@ -208,7 +259,7 @@ async def _search_youtube(query: str, limit: int = 1):
     data = []
     # 1. Single-hop Velox resolve (PulseRustMusic-style: search + stream URL in 1 call!)
     if VELOX_READY and limit == 1:
-        data = await _velox_search_single(query) or []
+        data = await _velox_search_single(query, for_video=for_video) or []
     if not data:
         try:
             results = VideosSearch(query, limit=limit)
@@ -315,6 +366,11 @@ def _extract_video_id(link: str) -> str:
 
 def _pick_muxed_velox_video_url(payload: dict):
     """Pick a muxed (video+audio) MP4 URL so AudioVideoPiped(url) plays with sound."""
+    bm = payload.get("best_muxed")
+    if isinstance(bm, dict):
+        url = bm.get("url") or bm.get("proxy_url")
+        if url:
+            return url
     streams = payload.get("video_streams") or []
     for preferred_itag in (22, 18):
         for s in streams:
@@ -352,6 +408,19 @@ async def _resolve_velox_stream(video_id: str, media_type: str):
             return None
         if media_type == "audio":
             return _velox_mod.extract_audio_url(payload)
+        # If cached payload is a static square Art Track, swap to a real music video ID!
+        if _is_square_art_track(payload):
+            title = str(payload.get("title") or "").strip()
+            artist = str(payload.get("artist") or "").strip()
+            if title:
+                real_vid = await _search_real_video_id(f"{title} {artist} official video".strip())
+                if real_vid and real_vid != video_id:
+                    real_payload = await _velox_mod.resolve(video_id=real_vid)
+                    if isinstance(real_payload, dict) and real_payload.get("ok", True):
+                        _cache_velox_payload(real_payload)
+                        real_url = _pick_muxed_velox_video_url(real_payload)
+                        if real_url:
+                            return real_url
         return _pick_muxed_velox_video_url(payload)
     except Exception as exc:
         _yt_log.warning("Velox resolve failed for %s (%s): %s — falling back", video_id, media_type, exc)
@@ -498,12 +567,12 @@ class YouTubeAPI:
             ids.append(vid)
         return ids
 
-    async def track(self, link: str, videoid: Union[bool, str] = None):
+    async def track(self, link: str, videoid: Union[bool, str] = None, for_video: bool = False):
         if videoid:
             link = self.base + link
         if "&" in link:
             link = link.split("&")[0]
-        for result in await _search_youtube(link, limit=1):
+        for result in await _search_youtube(link, limit=1, for_video=for_video):
             title = result["title"]
             duration_min = result["duration"]
             vidid = result["id"]
