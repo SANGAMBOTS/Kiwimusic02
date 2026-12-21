@@ -116,6 +116,60 @@ def _ytdlp_search_sync(query: str, limit: int = 1):
 _SEARCH_CACHE: dict[tuple[str, int], tuple[float, list]] = {}
 _SEARCH_CACHE_TTL = 300.0
 _SEARCH_CACHE_MAX = 250
+_VELOX_BY_ID: dict[str, tuple[float, dict]] = {}
+_VELOX_BY_ID_TTL = 600.0
+
+
+def _cache_velox_payload(payload: dict):
+    if not isinstance(payload, dict):
+        return
+    vid = str(payload.get("id") or "").strip()
+    if vid:
+        if len(_VELOX_BY_ID) >= 512:
+            _VELOX_BY_ID.pop(next(iter(_VELOX_BY_ID)))
+        _VELOX_BY_ID[vid] = (time.monotonic() + _VELOX_BY_ID_TTL, payload)
+
+
+async def _velox_search_single(query: str):
+    """Single-hop PulseRustMusic-style search + stream resolve via inbuilt Velox API."""
+    if not VELOX_READY:
+        return None
+    try:
+        if not os.environ.get("VELOX_API_KEY") and VELOX_API_KEY:
+            os.environ["VELOX_API_KEY"] = VELOX_API_KEY
+        q = (query or "").strip()
+        vid = _extract_video_id(q) if ("youtube.com" in q or "youtu.be" in q) else None
+        if vid and len(vid) == 11:
+            cached = _VELOX_BY_ID.get(vid)
+            if cached and cached[0] > time.monotonic():
+                payload = cached[1]
+            else:
+                payload = await _velox_mod.resolve(video_id=vid)
+        else:
+            payload = await _velox_mod.resolve(q)
+        if not isinstance(payload, dict) or not payload.get("ok", True):
+            return None
+        pid = str(payload.get("id") or "").strip()
+        if not pid:
+            return None
+        _cache_velox_payload(payload)
+        dur_raw = payload.get("duration") or 0
+        dur_str = dur_raw if isinstance(dur_raw, str) else _format_duration_str(dur_raw)
+        thumb = payload.get("thumbnail") or f"https://i.ytimg.com/vi/{pid}/hqdefault.jpg"
+        artist = payload.get("artist") or payload.get("channel") or "Unknown Artist"
+        return [
+            {
+                "title": payload.get("title") or "Unknown Title",
+                "duration": dur_str,
+                "id": pid,
+                "link": f"https://www.youtube.com/watch?v={pid}",
+                "channel": {"name": artist if isinstance(artist, str) else "Unknown Artist"},
+                "thumbnails": [{"url": thumb}],
+            }
+        ]
+    except Exception as exc:
+        _yt_log.warning("Velox search failed for %r: %s — falling back", query, exc)
+        return None
 
 
 async def _oembed_metadata(url: str):
@@ -152,11 +206,15 @@ async def _search_youtube(query: str, limit: int = 1):
         return cached[1]
 
     data = []
-    try:
-        results = VideosSearch(query, limit=limit)
-        data = (await results.next()).get("result") or []
-    except Exception:
-        pass
+    # 1. Single-hop Velox resolve (PulseRustMusic-style: search + stream URL in 1 call!)
+    if VELOX_READY and limit == 1:
+        data = await _velox_search_single(query) or []
+    if not data:
+        try:
+            results = VideosSearch(query, limit=limit)
+            data = (await results.next()).get("result") or []
+        except Exception:
+            pass
     if not data:
         try:
             data = await asyncio.to_thread(_ytdlp_search_sync, query, limit)
@@ -283,7 +341,13 @@ async def _resolve_velox_stream(video_id: str, media_type: str):
         # Ensure py-calls inbuilt velox sees the exact VELOX_API_KEY
         if not os.environ.get("VELOX_API_KEY") and VELOX_API_KEY:
             os.environ["VELOX_API_KEY"] = VELOX_API_KEY
-        payload = await _velox_mod.resolve(video_id=video_id)
+        cached = _VELOX_BY_ID.get(video_id)
+        if cached and cached[0] > time.monotonic():
+            payload = cached[1]
+        else:
+            payload = await _velox_mod.resolve(video_id=video_id)
+            if isinstance(payload, dict) and payload.get("ok", True):
+                _cache_velox_payload(payload)
         if not isinstance(payload, dict) or not payload.get("ok", True):
             return None
         if media_type == "audio":
