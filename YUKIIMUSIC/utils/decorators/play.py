@@ -137,6 +137,8 @@ def PlayWrapper(command):
 
         if not await is_active_chat(chat_id):
             userbot = await get_assistant(chat_id)
+            if not getattr(userbot, "id", None):
+                return await message.reply_text("⏳ Assistant starting up, try again in 2 seconds.")
             try:
                 try:
                     get = await app.get_chat_member(chat_id, userbot.id)
