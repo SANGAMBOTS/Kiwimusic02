@@ -20,39 +20,133 @@
 # Email: sudeepgithub@gmail.com
 
 import asyncio
+import hashlib
+import os
 import YUKIIMUSIC.kiwi_guard
 from pyrogram import Client, errors
-from pyrogram.enums import ChatMemberStatus, ParseMode
+from pyrogram.enums import ChatMemberStatus
 from pyrogram.errors import FloodWait
+from pyrogram.storage import SQLiteStorage
 
 import config
 
 from ..logging import LOGGER
 
 
+def _token_key() -> str:
+    return hashlib.sha256((config.BOT_TOKEN or "").encode("utf-8")).hexdigest()[:24]
+
+
+def _load_cached_session_sync():
+    env_sess = (os.getenv("BOT_SESSION_STRING") or "").strip()
+    if env_sess:
+        return env_sess, "env"
+    if not getattr(config, "MONGO_DB_URI", None) or not getattr(config, "BOT_TOKEN", None):
+        return None, None
+    client = None
+    try:
+        from pymongo import MongoClient
+
+        client = MongoClient(config.MONGO_DB_URI, serverSelectionTimeoutMS=4000)
+        doc = client.Anon.bot_session_store.find_one({"_id": _token_key()})
+        if doc and doc.get("session_string"):
+            return doc["session_string"], "mongo"
+    except Exception as exc:
+        LOGGER(__name__).warning(f"Bot session RAM cache read skipped: {type(exc).__name__}")
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
+    return None, None
+
+
+async def _save_cached_session(session_string: str):
+    if not session_string or not getattr(config, "BOT_TOKEN", None):
+        return
+    try:
+        from .mongo import mongodb
+
+        await mongodb.bot_session_store.update_one(
+            {"_id": _token_key()},
+            {"$set": {"session_string": session_string}},
+            upsert=True,
+        )
+        LOGGER(__name__).info("Bot session string cached in MongoDB (RAM-only, no more token logins).")
+    except Exception as exc:
+        LOGGER(__name__).warning(f"Bot session cache save skipped: {type(exc).__name__}")
+
+
+async def _clear_cached_session():
+    if not getattr(config, "BOT_TOKEN", None):
+        return
+    try:
+        from .mongo import mongodb
+
+        await mongodb.bot_session_store.delete_one({"_id": _token_key()})
+    except Exception:
+        pass
+
+
 class YUKII(Client):
     def __init__(self):
-        LOGGER(__name__).info(f"Starting Bot...")
+        LOGGER(__name__).info("Starting Bot...")
+        saved_session, source = _load_cached_session_sync()
+        self._loaded_session_source = source
+        if saved_session:
+            LOGGER(__name__).info(f"Loaded cached bot session into RAM (source={source}) — skipping bot_token login.")
         super().__init__(
             name="TIDALXMUSIC",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
             bot_token=config.BOT_TOKEN,
+            session_string=saved_session,
             in_memory=True,
             max_concurrent_transmissions=7,
         )
 
     async def start(self):
+        auth_reset_done = False
         while True:
             try:
                 await super().start()
                 break
+            except (
+                errors.AuthKeyUnregistered,
+                errors.AuthKeyDuplicated,
+                errors.SessionRevoked,
+                errors.SessionExpired,
+                errors.UserDeactivated,
+                errors.Unauthorized,
+            ) as auth_err:
+                if self._loaded_session_source and not auth_reset_done:
+                    auth_reset_done = True
+                    LOGGER(__name__).warning(
+                        f"Cached bot session invalid ({type(auth_err).__name__}); clearing cache and logging in once with bot_token."
+                    )
+                    await _clear_cached_session()
+                    self._loaded_session_source = None
+                    self.session_string = None
+                    self.storage = SQLiteStorage(self.name, workdir=self.workdir, in_memory=True)
+                    continue
+                raise
             except FloodWait as e:
                 wait_sec = int(getattr(e, "value", 60)) + 5
                 LOGGER(__name__).warning(
                     f"FloodWait on bot login: waiting {wait_sec} seconds before retrying..."
                 )
                 await asyncio.sleep(wait_sec)
+
+        # Persist fresh session string to MongoDB so restarts never hit ImportBotAuthorization again.
+        if self._loaded_session_source is None:
+            try:
+                sess = await self.export_session_string()
+                await _save_cached_session(sess)
+                self._loaded_session_source = "mongo"
+            except Exception as exc:
+                LOGGER(__name__).warning(f"Failed to export bot session string: {type(exc).__name__}")
+
         self.id = self.me.id
         self.name = self.me.first_name + " " + (self.me.last_name or "")
         self.username = self.me.username
